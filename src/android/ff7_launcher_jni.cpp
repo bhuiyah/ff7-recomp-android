@@ -74,7 +74,8 @@ std::string mod_json(const std::string &path) {
              esc(o.type) + "\",\"default\":" + std::to_string(o.default_value) + ",\"description\":\"" + esc(o.description) +
              "\",\"values\":[";
         for (size_t k = 0; k < o.values.size(); k++)
-            j += std::string(k ? "," : "") + "{\"value\":" + std::to_string(o.values[k].first) + ",\"name\":\"" + esc(o.values[k].second) + "\"}";
+            j += std::string(k ? "," : "") + "{\"value\":" + std::to_string(o.values[k].first) + ",\"name\":\"" + esc(o.values[k].second) +
+                 "\",\"preview\":\"" + esc(k < o.value_previews.size() ? o.value_previews[k] : std::string()) + "\"}";
         j += "]}";
     }
     j += "],\"ffnx\":[";
@@ -135,6 +136,32 @@ Java_com_ff7recomp_ModDownloader_nativeUn7z(JNIEnv *env, jclass, jstring jarchiv
     env->ReleaseStringUTFChars(jarchive, a);
     env->ReleaseStringUTFChars(joutdir, o);
     return rc == 0 ? nullptr : env->NewStringUTF(err);
+}
+
+/** One file from inside a mod (an IRO entry, or a file under a mod folder), e.g. an option's
+ *  preview picture (GitHub #94); null if it is not there or too big. */
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_ff7recomp_ModLibrary_nativeModFile(JNIEnv *env, jclass, jstring jpath, jstring jname) {
+    const char *p = env->GetStringUTFChars(jpath, nullptr);
+    const char *n = env->GetStringUTFChars(jname, nullptr);
+    std::string path = p, name = n;
+    env->ReleaseStringUTFChars(jpath, p);
+    env->ReleaseStringUTFChars(jname, n);
+    std::vector<uint8_t> v;
+    struct stat st;
+    if (name.empty() || name.find("..") != std::string::npos || stat(path.c_str(), &st) != 0) return nullptr;
+    if (st.st_mode & S_IFDIR) {
+        for (char &c : name) if (c == '\\') c = '/';
+        std::string s = read_file(path + "/" + name);
+        v.assign(s.begin(), s.end());
+    } else {
+        ff7mods::IroArchive a;
+        if (!a.open(path) || !a.read(name, v)) return nullptr;
+    }
+    if (v.empty() || v.size() > (32u << 20)) return nullptr;
+    jbyteArray r = env->NewByteArray((jsize)v.size());
+    if (r) env->SetByteArrayRegion(r, 0, (jsize)v.size(), (const jbyte *)v.data());
+    return r;
 }
 
 extern "C" JNIEXPORT jstring JNICALL

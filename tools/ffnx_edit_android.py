@@ -2207,6 +2207,37 @@ EDITS = [
      '\t}\n'
      '\n'
      '\t// Allocate the new field file\n'),
+    # GitHub #92: lighting (enable_lighting, which Cosmos Gaia turns on) drew no models on OpenGL ES.
+    # The lighting shader declares two IBL samplerCubes (tex_7, tex_8); a field with no IBL maps
+    # never calls setTexture for them, and bgfx sets a sampler uniform only from setTexture, so on
+    # GL they stayed at unit 0 beside tex_0's sampler2D. Two sampler types on one unit fail every
+    # draw (GL_INVALID_OPERATION); Vulkan has no such rule. A 1x1 black cube fills them (iblData
+    # still says "no IBL", so the shading is unchanged).
+    ('renderer.cpp',
+     '    // Bind specular IBL cubemap\n'
+     '    if (bgfx::isValid(specularIblTexture))\n'
+     '    {\n'
+     '        bgfx::setTexture(RendererTextureSlot::TEX_IBL_SPEC, bgfxTexUniformHandles[RendererTextureSlot::TEX_IBL_SPEC], specularIblTexture);\n'
+     '    }\n'
+     '\n'
+     '    // Bind diffuse IBL cubemap\n'
+     '    if (bgfx::isValid(diffuseIblTexture))\n'
+     '    {\n'
+     '        bgfx::setTexture(RendererTextureSlot::TEX_IBL_DIFF, bgfxTexUniformHandles[RendererTextureSlot::TEX_IBL_DIFF], diffuseIblTexture);\n'
+     '    }\n',
+     '    // FF7Recomp (#92): unbound samplerCubes sit on unit 0 with tex_0 on GL, failing the draw\n'
+     '    static bgfx::TextureHandle ff7r_black_cube = BGFX_INVALID_HANDLE;\n'
+     '    if (!bgfx::isValid(ff7r_black_cube))\n'
+     '    {\n'
+     '        static const uint8_t black[6 * 4] = { 0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255 };\n'
+     '        ff7r_black_cube = bgfx::createTextureCube(1, false, 1, bgfx::TextureFormat::RGBA8, BGFX_SAMPLER_NONE, bgfx::makeRef(black, sizeof(black)));\n'
+     '    }\n'
+     '\n'
+     '    // Bind specular IBL cubemap\n'
+     '    bgfx::setTexture(RendererTextureSlot::TEX_IBL_SPEC, bgfxTexUniformHandles[RendererTextureSlot::TEX_IBL_SPEC], bgfx::isValid(specularIblTexture) ? specularIblTexture : ff7r_black_cube);\n'
+     '\n'
+     '    // Bind diffuse IBL cubemap\n'
+     '    bgfx::setTexture(RendererTextureSlot::TEX_IBL_DIFF, bgfxTexUniformHandles[RendererTextureSlot::TEX_IBL_DIFF], bgfx::isValid(diffuseIblTexture) ? diffuseIblTexture : ff7r_black_cube);\n'),
 ]
 
 

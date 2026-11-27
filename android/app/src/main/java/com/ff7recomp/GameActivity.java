@@ -306,7 +306,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     // the on-screen pad (TouchControls), added to the real one
-    private int touchButtons, touchLt, touchRt, touchRx, touchRy;
+    private int touchButtons, touchLt, touchRt, touchLx, touchLy, touchRx, touchRy;
     private TouchControls touch;
     /** Launcher setting: 0 auto (one screen and no controller), 1 always, 2 off. */
     private int touchMode;
@@ -700,10 +700,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         int[] pad = ButtonMap.apply(buttonMap, padButtons, padLt, padRt);
         int held = pad[0] | hatButtons | touchButtons | testButtons;
         int buttons = panelKey(held);
-        // the on-screen right stick (#62) when the real one is centred
-        boolean real = padRx != 0 || padRy != 0;
+        // the on-screen sticks (#62 right, #95 left) when the real ones are centred
+        boolean real = padRx != 0 || padRy != 0, realL = padLx != 0 || padLy != 0;
         nativePad(buttons, Math.max(pad[1], touchLt), Math.max(pad[2], touchRt),
-                  padLx, padLy, real ? padRx : touchRx, real ? padRy : touchRy);
+                  realL ? padLx : touchLx, realL ? padLy : touchLy, real ? padRx : touchRx, real ? padRy : touchRy);
         // Select+Start held for a second: leave the game (GitHub #42)
         boolean combo = (held & 0x0030) == 0x0030;
         if (combo != quitHeld) {
@@ -958,15 +958,20 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         touchMode = getIntent().getIntExtra("touch_controls", 0);
         buttonMap = ButtonMap.read(getSharedPreferences("launcher", MODE_PRIVATE));
         if (touchMode != 2) {
-            touch = new TouchControls(this, (buttons, lt, rt, rx, ry) -> {
+            touch = new TouchControls(this, (buttons, lt, rt, lx, ly, rx, ry) -> {
                 touchButtons = buttons;
                 touchLt = lt;
                 touchRt = rt;
+                touchLx = lx;
+                touchLy = ly;
                 touchRx = rx;
                 touchRy = ry;
                 sendPad();
             });
             touch.setExtra(getIntent().getBooleanExtra("touch_extra", false));   // right stick, L3, R3 (#62)
+            touch.setLeftStick(getIntent().getBooleanExtra("touch_lstick", false));   // left stick (#95)
+            touch.setFloating(getIntent().getBooleanExtra("touch_float", false),     // floating sticks (#95)
+                    getIntent().getIntExtra("touch_float_l", 100) / 100f, getIntent().getIntExtra("touch_float_r", 100) / 100f);
             touch.setHidden(getIntent().getStringExtra("touch_hidden"));   // Buttons shown (#88)
             touchLayoutKey = TouchControls.layoutKey(this);
             touch.setLayout(touchLayout());   // size, opacity, positions (#28), this screen's (#66)

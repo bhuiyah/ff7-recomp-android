@@ -328,6 +328,17 @@ final class ModCatalog {
         return u;
     }
 
+    /** A release date that sorts as text (ISO "yyyy-mm-ddThh:mm:ss" in the catalogs), or "". */
+    static String dateKey(Mod m) {
+        String d = m.releaseDate == null ? "" : m.releaseDate.trim();
+        return d.matches("\\d{4}-\\d{2}-\\d{2}.*") ? d.substring(0, Math.min(19, d.length())) : "";
+    }
+
+    /** Newest release first (Get mods > Latest, GitHub #94); undated ones last. */
+    static void newestFirst(List<Mod> list) {
+        list.sort((a, b) -> dateKey(b).compareTo(dateKey(a)));
+    }
+
     /** Search: every word must appear in the name, author, category, tags or description. */
     List<Mod> search(String query, String category, boolean installedOnly) {
         String[] words = query == null ? new String[0] : query.toLowerCase(Locale.ROOT).trim().split("\\s+");

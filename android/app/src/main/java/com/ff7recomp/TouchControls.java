@@ -30,9 +30,14 @@ import android.view.View;
  *
  * Any button can be hidden on its own (Settings > On-screen controls > Buttons shown, GitHub #88):
  * a hidden one is neither drawn nor pressed, and the others stay where they are.
+ *
+ * Optional (GitHub #95): an analog left stick above the D-pad (a sixth group; 360-degree walking
+ * with Settings > Controller > Analog stick), and floating sticks: a stick's ring jumps to where a
+ * finger lands anywhere in its area (drawn in edit mode, each area's size set on its own), and
+ * goes back home when the finger lifts. Buttons inside an area still win.
  */
 final class TouchControls extends View {
-    interface Listener { void pad(int buttons, int lt, int rt, int rx, int ry); }
+    interface Listener { void pad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry); }
 
     private static final int UP = 0x0001, DOWN = 0x0002, LEFT = 0x0004, RIGHT = 0x0008;
     private static final int START = 0x0010, SELECT = 0x0020, L1 = 0x0100, R1 = 0x0200;
@@ -79,15 +84,24 @@ final class TouchControls extends View {
         padHidden = s.contains("DPAD");
         stickHidden = s.contains("STICK");
         for (Btn btn : withExtra) btn.hidden = s.contains(btn.label);
-        if (stickHidden) release();
+        if (stickHidden) rStick.release();
         if (getWidth() > 0) { place(getWidth(), getHeight()); invalidate(); }
     }
 
-    // the right stick (#62): its ring, the finger that holds it and where the knob is (-1..1)
-    private boolean extra;
-    private float stickX, stickY, stickR;
-    private int stickPointer = -1;
-    private float knobX, knobY;
+    /** An analog stick (#62 right, #95 left): its ring, the finger that holds it and where the
+     *  knob is (-1..1). Floating (#95): the ring's centre moves to where the finger lands in its
+     *  area (around home) and comes home when it lifts. */
+    private static final class Stick {
+        final String label;
+        float homeX, homeY, x, y, r;
+        int pointer = -1;
+        float knobX, knobY;
+        float area = 1f;   // the floating area's size (#95), 1 = the default
+        Stick(String label) { this.label = label; }
+        void release() { pointer = -1; knobX = knobY = 0; x = homeX; y = homeY; }
+    }
+    private boolean extra, leftStick, floating;
+    private final Stick rStick = new Stick("R"), lStick = new Stick("L");
 
     private final Listener listener;
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -96,7 +110,7 @@ final class TouchControls extends View {
     private int state;
 
     // the four groups that move together
-    static final int G_PAD = 0, G_FACE = 1, G_LEFT = 2, G_RIGHT = 3, G_STICK = 4, GROUPS = 5;
+    static final int G_PAD = 0, G_FACE = 1, G_LEFT = 2, G_RIGHT = 3, G_STICK = 4, G_LSTICK = 5, GROUPS = 6;
     private float scale = 1f;
     private final float[] groupOff = new float[2 * GROUPS];   // each group's offset, as fractions of the width / height
     private boolean editing;
@@ -117,7 +131,7 @@ final class TouchControls extends View {
     /** How far the D-pad and the left buttons reach in from the left edge. */
     float leftEdge() {
         float e = 0;
-        for (int g : new int[] { G_PAD, G_LEFT }) { RectF r = bounds(g); if (r != null) e = Math.max(e, r.right); }
+        for (int g : new int[] { G_PAD, G_LEFT, G_LSTICK }) { RectF r = bounds(g); if (r != null) e = Math.max(e, r.right); }
         return e;
     }
 
@@ -125,22 +139,34 @@ final class TouchControls extends View {
     void setExtra(boolean on) {
         extra = on;
         buttons = on ? withExtra : base;
-        if (!on) release();
+        if (!on) rStick.release();
         if (getWidth() > 0) { place(getWidth(), getHeight()); invalidate(); }
     }
     boolean extra() { return extra; }
 
-    private int groups() { return extra ? GROUPS : 4; }
-
-    private void release() {
-        stickPointer = -1;
-        knobX = knobY = 0;
+    /** Shows the left stick (#95). */
+    void setLeftStick(boolean on) {
+        leftStick = on;
+        if (!on) lStick.release();
+        if (getWidth() > 0) { place(getWidth(), getHeight()); invalidate(); }
     }
+    boolean leftStick() { return leftStick; }
+
+    /** Floating sticks (#95), and each stick's area size (1 = the default; 0.5 to 2). */
+    void setFloating(boolean on, float leftArea, float rightArea) {
+        floating = on;
+        lStick.area = Math.max(0.5f, Math.min(2f, leftArea));
+        rStick.area = Math.max(0.5f, Math.min(2f, rightArea));
+        lStick.release();
+        rStick.release();
+        invalidate();
+    }
+    boolean floating() { return floating; }
 
     /** The top of the highest group (split: the panels end above it when the screen is narrow). */
     float topEdge() {
         float t = getHeight();
-        for (int g = 0; g < groups(); g++) { RectF r = bounds(g); if (r != null) t = Math.min(t, r.top); }
+        for (int g = 0; g < GROUPS; g++) { RectF r = bounds(g); if (r != null) t = Math.min(t, r.top); }
         return t;
     }
 
@@ -258,9 +284,13 @@ final class TouchControls extends View {
         l3.r.set(m, py3, m + pw, py3 + ph);
         r3.r.set(w - m - pw, py3, w - m, py3 + ph);
         // the right stick, above the face buttons (#62)
-        stickR = unit * 0.85f;
-        stickX = fx;
-        stickY = fy - off - br - unit * 0.35f - stickR;
+        rStick.r = unit * 0.85f;
+        rStick.homeX = fx;
+        rStick.homeY = fy - off - br - unit * 0.35f - rStick.r;
+        // the left stick, above the D-pad (#95)
+        lStick.r = unit * 0.85f;
+        lStick.homeX = padX;
+        lStick.homeY = padY - padR - unit * 0.35f - lStick.r;
         // Split on a narrow screen (a foldable's cover screen held upright): the panels between
         // the pad's sides would be a thin column, so they go above the pad instead, the shoulder
         // groups brought down from the strip's top to sit just above the D-pad and face buttons.
@@ -270,7 +300,7 @@ final class TouchControls extends View {
         if (passThrough) {
             float gap = 8 * getResources().getDisplayMetrics().density;
             float top = h;
-            for (int gi : new int[] { G_PAD, G_FACE, G_STICK }) { RectF r = bounds(gi); if (r != null) top = Math.min(top, r.top); }
+            for (int gi : new int[] { G_PAD, G_FACE, G_STICK, G_LSTICK }) { RectF r = bounds(gi); if (r != null) top = Math.min(top, r.top); }
             top -= unit * 0.3f;
             float shoulders = 0;
             for (int gi : new int[] { G_LEFT, G_RIGHT }) { RectF r = bounds(gi); if (r != null) shoulders = Math.max(shoulders, r.height()); }
@@ -287,7 +317,7 @@ final class TouchControls extends View {
             }
         }
         // each group moved by its offset, then kept on the screen (a bigger size can push it off)
-        for (int gi = 0; gi < groups(); gi++) {
+        for (int gi = 0; gi < GROUPS; gi++) {
             shift(gi, groupOff[2 * gi] * w, groupOff[2 * gi + 1] * h);
             RectF r = bounds(gi);
             if (r == null) continue;
@@ -299,10 +329,20 @@ final class TouchControls extends View {
                 groupOff[2 * gi + 1] += dy / h;
             }
         }
+        for (Stick st : new Stick[] { lStick, rStick }) if (st.pointer < 0) { st.x = st.homeX; st.y = st.homeY; }
         if (onPlaced != null) post(onPlaced);
     }
 
     private boolean stick() { return extra && !stickHidden; }
+    private boolean shown(Stick st) { return st == rStick ? stick() : leftStick; }
+
+    /** A floating stick's area (#95): around its home, kept on the screen. */
+    private RectF area(Stick st) {
+        float hw = st.r * 2.2f * st.area, hh = st.r * 1.8f * st.area;
+        RectF a = new RectF(st.homeX - hw, st.homeY - hh, st.homeX + hw, st.homeY + hh);
+        if (!a.intersect(0, 0, getWidth(), getHeight())) a.setEmpty();
+        return a;
+    }
 
     private Btn[] members(int g) {
         switch (g) {
@@ -315,14 +355,21 @@ final class TouchControls extends View {
 
     private void shift(int g, float dx, float dy) {
         if (g == G_PAD) { padX += dx; padY += dy; return; }
-        if (g == G_STICK) { stickX += dx; stickY += dy; return; }
+        if (g == G_STICK || g == G_LSTICK) {
+            Stick st = g == G_STICK ? rStick : lStick;
+            st.homeX += dx; st.homeY += dy;
+            return;
+        }
         for (Btn btn : members(g)) btn.r.offset(dx, dy);
     }
 
     /** Where a group's shown buttons are; null when all of them are hidden (#88). */
     private RectF bounds(int g) {
         if (g == G_PAD) return padHidden ? null : new RectF(padX - padR, padY - padR, padX + padR, padY + padR);
-        if (g == G_STICK) return !stick() ? null : new RectF(stickX - stickR, stickY - stickR, stickX + stickR, stickY + stickR);
+        if (g == G_STICK || g == G_LSTICK) {
+            Stick st = g == G_STICK ? rStick : lStick;
+            return !shown(st) ? null : new RectF(st.homeX - st.r, st.homeY - st.r, st.homeX + st.r, st.homeY + st.r);
+        }
         RectF r = null;
         for (Btn btn : members(g)) { if (btn.hidden) continue; if (r == null) r = new RectF(btn.r); else r.union(btn.r); }
         return r;
@@ -333,8 +380,18 @@ final class TouchControls extends View {
     @Override
     protected void onDraw(Canvas c) {
         if (editing) {
+            // floating sticks' areas (#95)
+            if (floating) for (Stick st : new Stick[] { lStick, rStick }) {
+                if (!shown(st)) continue;
+                RectF a = area(st);
+                fill.setColor(0x1A4FC3F7);
+                c.drawRoundRect(a, unit * 0.2f, unit * 0.2f, fill);
+                line.setColor(0x804FC3F7);
+                c.drawRoundRect(a, unit * 0.2f, unit * 0.2f, line);
+                line.setColor(0x80FFFFFF);
+            }
             fill.setColor(0x30FFD54F);
-            for (int g = 0; g < groups(); g++) {
+            for (int g = 0; g < GROUPS; g++) {
                 RectF r = bounds(g);
                 if (r == null) continue;
                 r.inset(-unit * 0.15f, -unit * 0.15f);
@@ -352,16 +409,17 @@ final class TouchControls extends View {
             drawArrow(c, -1, 0, LEFT);
             drawArrow(c, 1, 0, RIGHT);
         }
-        if (stick()) {
-            // right stick: a ring and a knob that follows the finger
+        for (Stick st : new Stick[] { lStick, rStick }) {
+            if (!shown(st)) continue;
+            // a stick: a ring and a knob that follows the finger
             fill.setColor(0x26FFFFFF);
-            c.drawCircle(stickX, stickY, stickR, fill);
-            c.drawCircle(stickX, stickY, stickR, line);
-            float kr = stickR * 0.45f, kx = stickX + knobX * (stickR - kr), ky = stickY + knobY * (stickR - kr);
-            fill.setColor(stickPointer >= 0 ? 0x90FFFFFF : 0x50FFFFFF);
+            c.drawCircle(st.x, st.y, st.r, fill);
+            c.drawCircle(st.x, st.y, st.r, line);
+            float kr = st.r * 0.45f, kx = st.x + st.knobX * (st.r - kr), ky = st.y + st.knobY * (st.r - kr);
+            fill.setColor(st.pointer >= 0 ? 0x90FFFFFF : 0x50FFFFFF);
             c.drawCircle(kx, ky, kr, fill);
             c.drawCircle(kx, ky, kr, line);
-            c.drawText("R", kx, ky - (text.descent() + text.ascent()) / 2, text);
+            c.drawText(st.label, kx, ky - (text.descent() + text.ascent()) / 2, text);
         }
         for (Btn btn : buttons) {
             if (btn.hidden) continue;
@@ -404,42 +462,54 @@ final class TouchControls extends View {
         if (editing) return drag(e);
         // split: a first finger on no button belongs to the panels under the pad
         if (passThrough && e.getActionMasked() == MotionEvent.ACTION_DOWN && hit(e.getX(), e.getY()) == 0
-                && !onStick(e.getX(), e.getY())) return false;
+                && stickAt(e.getX(), e.getY()) == null) return false;
         int s = 0;
         int lifted = -1;
         int act = e.getActionMasked();
         if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) lifted = e.getActionIndex();
-        float oldKx = knobX, oldKy = knobY;
-        boolean oldHeld = stickPointer >= 0;
-        // the right stick: a finger that lands on it holds it until it lifts, wherever it slides
-        if (act == MotionEvent.ACTION_CANCEL) release();
-        else if (stick()) {
+        float oldLx = lStick.knobX, oldLy = lStick.knobY, oldRx = rStick.knobX, oldRy = rStick.knobY;
+        boolean grabbed = false, wasHeld = lStick.pointer >= 0 || rStick.pointer >= 0;
+        // a stick: a finger that lands on it (floating: in its area) holds it until it lifts,
+        // wherever it slides
+        if (act == MotionEvent.ACTION_CANCEL) { lStick.release(); rStick.release(); }
+        else {
             if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
                 int i = e.getActionIndex();
-                if (stickPointer < 0 && onStick(e.getX(i), e.getY(i))) stickPointer = e.getPointerId(i);
+                Stick st = stickAt(e.getX(i), e.getY(i));
+                if (st != null && st.pointer < 0) {
+                    st.pointer = e.getPointerId(i);
+                    if (floating) { st.x = e.getX(i); st.y = e.getY(i); }
+                    grabbed = true;
+                }
             }
-            if (lifted >= 0 && e.getPointerId(lifted) == stickPointer) release();
-            int si = stickPointer >= 0 ? e.findPointerIndex(stickPointer) : -1;
-            if (si >= 0) {
-                float dx = (e.getX(si) - stickX) / (stickR * 0.8f), dy = (e.getY(si) - stickY) / (stickR * 0.8f);
-                float d = (float) Math.hypot(dx, dy);
-                if (d > 1f) { dx /= d; dy /= d; }
-                knobX = dx; knobY = dy;
-            } else if (stickPointer >= 0) release();
+            for (Stick st : new Stick[] { lStick, rStick }) {
+                if (!shown(st)) { if (st.pointer >= 0) st.release(); continue; }
+                if (lifted >= 0 && e.getPointerId(lifted) == st.pointer) st.release();
+                int si = st.pointer >= 0 ? e.findPointerIndex(st.pointer) : -1;
+                if (si >= 0) {
+                    float dx = (e.getX(si) - st.x) / (st.r * 0.8f), dy = (e.getY(si) - st.y) / (st.r * 0.8f);
+                    float d = (float) Math.hypot(dx, dy);
+                    if (d > 1f) { dx /= d; dy /= d; }
+                    st.knobX = dx; st.knobY = dy;
+                } else if (st.pointer >= 0) st.release();
+            }
         }
         if (act != MotionEvent.ACTION_CANCEL) {
             for (int i = 0; i < e.getPointerCount(); i++) {
-                if (i == lifted || (stickPointer >= 0 && e.getPointerId(i) == stickPointer)) continue;
+                int id = e.getPointerId(i);
+                if (i == lifted || id == lStick.pointer || id == rStick.pointer) continue;
                 s |= hit(e.getX(i), e.getY(i));
             }
         }
-        boolean stickMoved = knobX != oldKx || knobY != oldKy;
-        if (s != state || stickMoved) {
-            if ((s & ~state) != 0 || (stickPointer >= 0 && !oldHeld)) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        boolean held = lStick.pointer >= 0 || rStick.pointer >= 0;
+        boolean stickMoved = lStick.knobX != oldLx || lStick.knobY != oldLy || rStick.knobX != oldRx || rStick.knobY != oldRy;
+        if (s != state || stickMoved || grabbed || held != wasHeld) {
+            if ((s & ~state) != 0 || grabbed) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             state = s;
             // XInput: Y points up, the screen's down
             listener.pad(s & 0xFFFF, (s & L2) != 0 ? 255 : 0, (s & R2) != 0 ? 255 : 0,
-                         Math.round(knobX * 32767f), Math.round(-knobY * 32767f));
+                         Math.round(lStick.knobX * 32767f), Math.round(-lStick.knobY * 32767f),
+                         Math.round(rStick.knobX * 32767f), Math.round(-rStick.knobY * 32767f));
             invalidate();
         }
         return true;
@@ -450,7 +520,7 @@ final class TouchControls extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN: {
                 dragGroup = -1;
-                for (int g = 0; g < groups(); g++) {
+                for (int g = 0; g < GROUPS; g++) {
                     RectF r = bounds(g);
                     if (r == null) continue;
                     r.inset(-unit * 0.3f, -unit * 0.3f);
@@ -479,17 +549,27 @@ final class TouchControls extends View {
         return true;
     }
 
-    /** Whether a finger at (px, py) takes the right stick. */
-    private boolean onStick(float px, float py) {
-        return stick() && Math.hypot(px - stickX, py - stickY) < stickR * 1.2f;
+    /** The stick a finger landing at (px, py) takes, if any: on its ring, or (floating, #95)
+     *  anywhere in its area that is not a button. */
+    private Stick stickAt(float px, float py) {
+        for (Stick st : new Stick[] { lStick, rStick })
+            if (shown(st) && Math.hypot(px - st.homeX, py - st.homeY) < st.r * 1.2f) return st;
+        if (!floating || buttonAt(px, py) != 0) return null;
+        for (Stick st : new Stick[] { lStick, rStick })
+            if (shown(st) && area(st).contains(px, py)) return st;
+        return null;
     }
 
-    /** What a finger at (px, py) presses. */
-    /** A button or the stick is there. */
-    boolean takes(float px, float py) { return hit(px, py) != 0 || onStick(px, py); }
+    /** A button or a stick is there. */
+    boolean takes(float px, float py) { return hit(px, py) != 0 || stickAt(px, py) != null; }
 
+    /** What a finger at (px, py) presses. */
     private int hit(float px, float py) {
-        if (onStick(px, py)) return 0;
+        if (stickAt(px, py) != null) return 0;
+        return buttonAt(px, py);
+    }
+
+    private int buttonAt(float px, float py) {
         float dx = px - padX, dy = py - padY;
         float d = (float) Math.hypot(dx, dy);
         if (!padHidden && d < padR * 1.35f) {

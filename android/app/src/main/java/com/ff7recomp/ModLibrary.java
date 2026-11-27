@@ -30,12 +30,20 @@ final class ModLibrary {
     static { System.loadLibrary("ff7launcher"); }
     private static native String nativeModInfo(String path);
     private static native String nativeConflicts(String profilePath);
+    private static native byte[] nativeModFile(String path, String name);
 
     static final class Option {
         String id, name, type, description;
         int defaultValue;
         final List<Integer> valueIds = new ArrayList<>();
         final List<String> valueNames = new ArrayList<>();
+        final List<String> valuePreviews = new ArrayList<>();   // each choice's picture in the mod ("" = none; #94)
+        boolean hasPreviews() { for (String p : valuePreviews) if (!p.isEmpty()) return true; return false; }
+        /** The picture for a value, or "". */
+        String previewFor(int value) {
+            for (int k = 0; k < valueIds.size() && k < valuePreviews.size(); k++) if (valueIds.get(k) == value) return valuePreviews.get(k);
+            return "";
+        }
     }
 
     static final class Mod {
@@ -276,6 +284,7 @@ final class ModLibrary {
                 for (int k = 0; vals != null && k < vals.length(); k++) {
                     op.valueIds.add(vals.getJSONObject(k).optInt("value"));
                     op.valueNames.add(vals.getJSONObject(k).optString("name"));
+                    op.valuePreviews.add(vals.getJSONObject(k).optString("preview"));
                 }
                 m.options.add(op);
             }
@@ -296,6 +305,13 @@ final class ModLibrary {
     JSONObject conflicts() {
         try { return new JSONObject(nativeConflicts(profile.getAbsolutePath())); }
         catch (Exception e) { Log.w(TAG, "conflict check failed: " + e); return null; }
+    }
+
+    /** A file from inside a mod (e.g. an option's preview picture, #94), or null. Slow: it opens
+     *  the archive; not on the UI thread. */
+    byte[] modFile(Mod m, String name) {
+        try { return nativeModFile(new File(dir, m.file).getAbsolutePath(), name); }
+        catch (Throwable t) { Log.w(TAG, "mod file " + name + ": " + t); return null; }
     }
 
     Mod byFile(String file) {
