@@ -55,6 +55,10 @@ final class FfnxOptions {
         new Opt("mdef_fix", "Armor counts toward magic defense", "A fix to the original game's formula (FFNx's default)", true),
         new Opt("ff7_field_autosize_text_box", "Text boxes fit their text", "In fields, dialogue boxes are sized to the text", false),
         new Opt("enable_bilinear", "Smooth 3D textures", "Bilinear filtering on models' and menus' textures (the original is sharp pixels)", false),
+        // GitHub #96: FFNx's advanced lighting without a mod that turns it on (Cosmos Gaia does);
+        // once changed it wins over the mods, so it can also be turned off with Gaia enabled
+        new Opt("enable_lighting", "Advanced lighting",
+                "FFNx's real-time lighting and shadows on 3D models. Heavier on the GPU: lower the resolution if it slows down", false),
     };
 
     private FfnxOptions() {}
