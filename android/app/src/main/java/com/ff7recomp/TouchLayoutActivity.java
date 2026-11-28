@@ -48,8 +48,8 @@ public class TouchLayoutActivity extends Activity {
         panel.setPadding(dp(16), dp(12), dp(16), dp(12));
         panel.setBackgroundColor(0xE0202A3A);
         TextView hint = new TextView(this);
-        hint.setText("Drag the D-pad, the face buttons, a stick or a shoulder group to move it. "
-                + "Drag this panel aside if it is in the way.");
+        hint.setText("Drag the D-pad, the face buttons, a stick or a shoulder group to move it "
+                + "(or each button on its own, below). Drag this panel aside if it is in the way.");
         hint.setTextColor(0xB0FFFFFF);
         hint.setTextSize(14);
         panel.addView(hint);
@@ -112,6 +112,59 @@ public class TouchLayoutActivity extends Activity {
             showAreas.run();
             save();
         });
+        // GitHub #98: move and size each button on its own, and a snap grid for neat rows
+        android.widget.CheckBox single = check("Move buttons one by one (tap one, then drag it or set its size)",
+                prefs.getBoolean("touch_single", false));
+        panel.addView(single);
+        LinearLayout one = new LinearLayout(this);
+        one.setOrientation(LinearLayout.VERTICAL);
+        TextView picked = new TextView(this);
+        picked.setTextColor(0xB0FFFFFF);
+        picked.setTextSize(14);
+        picked.setText("Tap a button to pick it");
+        one.addView(picked);
+        LinearLayout sizeRow = slider("Its size", 50, 200, 100, v -> controls.setSelectedSize(v / 100f));
+        SeekBar sizeBar = (SeekBar) sizeRow.getChildAt(1);
+        one.addView(sizeRow);
+        Button back = new Button(this);
+        back.setText("Put it back in its group");
+        back.setOnClickListener(v -> { controls.resetSelected(); save(); });
+        one.addView(back);
+        panel.addView(one);
+        java.util.function.BiConsumer<String, Float> onPick = (name, size) -> {
+            picked.setText("Picked: " + controls.selectedTitle());
+            sizeBar.setProgress(Math.round(size * 100) - 50);
+        };
+        Runnable showOne = () -> {
+            boolean on = single.isChecked();
+            controls.setSingle(on, onPick);
+            one.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
+            if (!on) picked.setText("Tap a button to pick it");
+        };
+        showOne.run();
+        single.setOnCheckedChangeListener((cb, on) -> { prefs.edit().putBoolean("touch_single", on).apply(); showOne.run(); });
+        TextView gridLabel = new TextView(this);
+        gridLabel.setText("Snap to a grid");
+        gridLabel.setTextColor(Color.WHITE);
+        gridLabel.setTextSize(15);
+        panel.addView(gridLabel);
+        android.widget.RadioGroup gridGroup = new android.widget.RadioGroup(this);
+        gridGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        String[] gridNames = { "Off", "Fine", "Medium", "Coarse" };
+        int[] gridCells = { 0, 32, 16, 8 };
+        int curGrid = prefs.getInt("touch_grid", 0);
+        controls.setGrid(curGrid);
+        for (int gi = 0; gi < gridNames.length; gi++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(android.view.View.generateViewId());
+            rb.setText(gridNames[gi]);
+            rb.setTextColor(Color.WHITE);
+            final int cells = gridCells[gi];
+            rb.setOnClickListener(v -> { prefs.edit().putInt("touch_grid", cells).apply(); controls.setGrid(cells); });
+            gridGroup.addView(rb);
+            if (cells == curGrid) rb.setChecked(true);
+        }
+        panel.addView(gridGroup);
         Button shown = new Button(this);
         shown.setText("Buttons shown…");
         shown.setOnClickListener(v -> buttonsShown(this, prefs, () -> controls.setHidden(prefs.getString("touch_hidden", ""))));

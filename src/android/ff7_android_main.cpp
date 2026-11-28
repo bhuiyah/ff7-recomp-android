@@ -159,7 +159,8 @@ ff7_pad_state g_pad{};
 unsigned short g_inject;               // buttons src/ffnx_port/quickboot.cpp presses
 
 // Hold confirm to repeat (GitHub #33; Settings > Controller, battles only, set each frame by
-// src/ffnx_port/boosters.cpp): while Circle (confirm, 0x2000) is held, the game sees it pressed
+// src/ffnx_port/boosters.cpp): while the button that has OK (Circle, 0x2000, unless
+// Config > Customize moved it: #98) is held, the game sees it pressed
 // for k_fire_ms, released for k_fire_ms, and so on -- about five presses a second. The first
 // press counts at once.
 constexpr long k_fire_ms = 100;
@@ -198,11 +199,14 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     // Select+L1 / Select+R1 / Select+Left / Select+Right are the save-state buttons
     // (src/host/ff7_savestate.c): the game does not see those combinations.
     if ((out->buttons & 0x0020) && (out->buttons & 0x030C)) out->buttons &= (unsigned short)~0x032C;
-    if (g_autofire.load(std::memory_order_relaxed) && (out->buttons & 0x2000)) {
+    // OK is on whichever button Config > Customize gave it, not always B/Circle (#98)
+    const unsigned short fire_bit = g_autofire.load(std::memory_order_relaxed)
+        ? ff7_pad_remap(0x2000, (const volatile uint32_t *)(uintptr_t)FF7_PAD_MAP) : 0;
+    if (fire_bit && (out->buttons & fire_bit)) {
         const auto now = std::chrono::steady_clock::now();
         if (!g_fire_held) { g_fire_held = true; g_fire_since = now; }
         const long ms = (long)std::chrono::duration_cast<std::chrono::milliseconds>(now - g_fire_since).count();
-        if ((ms / k_fire_ms) & 1) out->buttons &= (unsigned short)~0x2000;
+        if ((ms / k_fire_ms) & 1) out->buttons &= (unsigned short)~fire_bit;
     } else {
         g_fire_held = false;
     }

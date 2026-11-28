@@ -1897,6 +1897,14 @@ public class LauncherActivity extends Activity {
         col.addView(button("Size and layout…", v -> startActivity(new Intent(this, TouchLayoutActivity.class))));
         col.addView(space(8));
         col.addView(button("Buttons shown…", v -> TouchLayoutActivity.buttonsShown(this, prefs, () -> { })));   // #88
+        // GitHub #98: vibration on presses (on-screen buttons and the panels' buttons), and hiding
+        // the on-screen controls after a while without a touch
+        col.addView(choiceRow("Vibrate when pressed\nThe on-screen buttons and the panels' buttons. System follows "
+                        + "Android's touch vibration setting, which many phones have off",
+                new String[] { "System", "Always", "Off" }, new int[] { 0, 1, 2 }, "touch_haptic", 0));
+        col.addView(choiceRow("Hide them after\nWith no touch for that long the on-screen controls fade out (for "
+                        + "movies or a clean screenshot); touch the screen to bring them back",
+                new String[] { "Never", "3 s", "5 s", "10 s" }, new int[] { 0, 3, 5, 10 }, "touch_autohide", 0));
         col.addView(space(16));
         col.addView(heading("Controller"));
         CheckBox analog = new CheckBox(this);
@@ -2906,6 +2914,8 @@ public class LauncherActivity extends Activity {
                     .putExtra("touch_float", prefs.getBoolean("touch_float", false))
                     .putExtra("touch_float_l", prefs.getInt("touch_float_l", 100))
                     .putExtra("touch_float_r", prefs.getInt("touch_float_r", 100))
+                    .putExtra("touch_haptic", prefs.getInt("touch_haptic", 0))       // #98
+                    .putExtra("touch_autohide", prefs.getInt("touch_autohide", 0))
                     .putExtra("portrait", prefs.getBoolean("portrait", false))
                     .putExtra("split", prefs.getBoolean("split", false))
                     .putExtra("side", prefs.getBoolean("side", false))
@@ -3439,6 +3449,35 @@ public class LauncherActivity extends Activity {
         View v = new View(this);
         v.setLayoutParams(new LinearLayout.LayoutParams(1, dp(h)));
         return v;
+    }
+
+    /** A title (first line bold-ish, the rest the explanation) over a row of choices, kept as the
+     *  int launcher setting `key` (#98). */
+    private LinearLayout choiceRow(String title, String[] names, int[] values, String key, int def) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView label = new TextView(this);
+        label.setText(title);
+        label.setTextColor(TEXT);
+        label.setTextSize(16);
+        label.setPadding(0, dp(8), 0, 0);
+        box.addView(label);
+        RadioGroup group = new RadioGroup(this);
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        int cur = prefs.getInt(key, def);
+        for (int i = 0; i < names.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(names[i]);
+            rb.setTextColor(TEXT);
+            rb.setTextSize(16);
+            final int v = values[i];
+            rb.setOnClickListener(x -> prefs.edit().putInt(key, v).apply());
+            group.addView(rb);
+            if (v == cur) rb.setChecked(true);
+        }
+        box.addView(group);
+        return box;
     }
 
     /** A Game boosters row: 1x / 2x / 5x / 10x, kept in the launcher setting `key`. */

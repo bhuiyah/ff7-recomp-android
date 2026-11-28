@@ -195,7 +195,7 @@ final class PanelButton extends View {
         case MotionEvent.ACTION_UP:
             if (moved) prefs.edit().putFloat(KEY_X, fx).putFloat(KEY_Y, fy).apply();
             else {
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+                Haptics.tap(PanelButton.this, HapticFeedbackConstants.VIRTUAL_KEY);
                 performClick();
             }
             return true;

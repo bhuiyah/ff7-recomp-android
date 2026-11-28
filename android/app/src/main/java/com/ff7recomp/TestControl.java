@@ -52,11 +52,11 @@ public class TestControl extends BroadcastReceiver {
     // The launcher's settings and their types (LauncherActivity)
     private static final Map<String, Class<?>> TYPES = new HashMap<>();
     static {
-        for (String k : new String[] { "fps", "renderer", "aspect", "perf", "speed", "touch_controls", "game_language", "gil", "resolution", "exp", "ap", "rumble", "rotation_lock", "panel_key", "modcache_limit_mb" })
+        for (String k : new String[] { "fps", "renderer", "aspect", "perf", "speed", "touch_controls", "game_language", "gil", "resolution", "exp", "ap", "rumble", "rotation_lock", "panel_key", "modcache_limit_mb", "touch_haptic", "touch_autohide", "touch_grid", "touch_float_l", "touch_float_r" })
             TYPES.put(k, Integer.class);
         for (String k : new String[] { "crt_filter", "framegen", "show_fps", "no_encounters", "battle_plus", "bottom_screen", "portrait", "split", "side", "side_left",
                                        "menu_sounds", "quiet_build", "turbo", "analog_controls", "save_anywhere", "bottom_buttons", "autofire", "always_run", "swap_screens",
-                                       "touch_extra", "game_art", "panel_button", "modcache_clear_on_close" })
+                                       "touch_extra", "touch_lstick", "touch_float", "touch_single", "game_art", "panel_button", "modcache_clear_on_close" })
             TYPES.put(k, Boolean.class);
         TYPES.put("quickboot", String.class);
         TYPES.put("touch_hidden", String.class);          // Buttons shown: "L2,R2,DPAD" hides these (#88)

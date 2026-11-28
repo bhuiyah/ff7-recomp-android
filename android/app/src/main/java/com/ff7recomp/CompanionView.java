@@ -1142,7 +1142,7 @@ public class CompanionView extends View {
                 boolean act = hidePressed && on && e.getActionMasked() == MotionEvent.ACTION_UP;
                 hidePressed = false;
                 if (act) {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                     onHide.run();
                 }
             }
@@ -1184,7 +1184,7 @@ public class CompanionView extends View {
                 hidePressed = false;
                 invalidate();
                 if (hideBox.contains(x, y) && onHide != null) {
-                    performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                     onHide.run();
                 }
                 return true;
@@ -1211,7 +1211,7 @@ public class CompanionView extends View {
                 if (!dragMoved) {
                     for (int i = 0; i < toggleBoxes.size(); i++) {
                         if (toggleBoxes.get(i).contains(x, y)) {
-                            performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                            Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                             nativeCommand(toggleCmds.get(i));
                         }
                     }
@@ -1238,7 +1238,7 @@ public class CompanionView extends View {
     }
 
     private void selectTab(int t) {
-        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         if (t == TABS.length) wide = !wide;          // « / »: the party column
         else tab = t;
         prefs.edit().putInt("tab", tab).putBoolean("wide", wide).apply();
@@ -1248,7 +1248,7 @@ public class CompanionView extends View {
      *  layout native code drew them with; the game thread steers the cursor there. A tap
      *  outside them (choosing a target on the top screen) confirms. */
     private void battleTap(float x, float y) {
-        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         for (int i = 0; regions != null && i < regions.length(); i++) {
             JSONArray r = regions.optJSONArray(i);
             if (r == null || r.length() < 8) continue;
@@ -1262,7 +1262,7 @@ public class CompanionView extends View {
     }
 
     private void fire(Button b) {
-        performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         if (battleNow && b.pad == PAD_Y) { nativeBattleBack(); return; }
         if (b.pad != 0) {
             // held long enough for the game to see it (it reads the pad once per frame)

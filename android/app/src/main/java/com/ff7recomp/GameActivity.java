@@ -193,7 +193,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             bg.setStroke((int) (2 * dp), 0xFFDCDCF0);
             tab.setBackground(bg);
             tab.setOnClickListener(v -> {
-                v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                Haptics.tap(v, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                 showGuideTab(false);
                 showPanels();
             });
@@ -955,6 +955,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         });
         gameFrame.addView(new BoosterIcons(this), new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        Haptics.setMode(getIntent().getIntExtra("touch_haptic", Haptics.SYSTEM));   // Vibrate when pressed (#98)
         touchMode = getIntent().getIntExtra("touch_controls", 0);
         buttonMap = ButtonMap.read(getSharedPreferences("launcher", MODE_PRIVATE));
         if (touchMode != 2) {
@@ -973,6 +974,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             touch.setFloating(getIntent().getBooleanExtra("touch_float", false),     // floating sticks (#95)
                     getIntent().getIntExtra("touch_float_l", 100) / 100f, getIntent().getIntExtra("touch_float_r", 100) / 100f);
             touch.setHidden(getIntent().getStringExtra("touch_hidden"));   // Buttons shown (#88)
+            touch.setAutoHide(getIntent().getIntExtra("touch_autohide", 0));   // fade out after a while (#98)
             touchLayoutKey = TouchControls.layoutKey(this);
             touch.setLayout(touchLayout());   // size, opacity, positions (#28), this screen's (#66)
         }
