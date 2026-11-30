@@ -11,7 +11,12 @@ command -v node >/dev/null    || { echo "Node.js is needed first: brew install n
 command -v openssl >/dev/null || { echo "openssl is needed (it comes with macOS)"; exit 1; }
 
 echo "== 1/5 Cloudflare sign-in"
-if "${W[@]}" whoami 2>&1 | grep -q "not authenticated"; then "${W[@]}" login; fi
+# (read the whole answer first: with pipefail, "| grep -q" stopping early made the check fail)
+who="$("${W[@]}" whoami 2>&1 || true)"
+if ! printf '%s' "$who" | grep -q "You are logged in"; then "${W[@]}" login; fi
+who="$("${W[@]}" whoami 2>&1 || true)"
+printf '%s' "$who" | grep -q "You are logged in" || { echo "Not signed in to Cloudflare; run: npx wrangler@4.162.0 login"; exit 1; }
+echo "signed in"
 
 db_id() {
   "${W[@]}" d1 list --json 2>/dev/null | node -e '
@@ -22,13 +27,13 @@ db_id() {
 
 echo "== 2/5 Database"
 id="$(db_id)"
-if [ -z "$id" ]; then "${W[@]}" d1 create ff7recomp-community >/dev/null; id="$(db_id)"; fi
+if [ -z "$id" ]; then "${W[@]}" d1 create ff7recomp-community; id="$(db_id)"; fi
 [ -n "$id" ] || { echo "Could not create or find the database ff7recomp-community."; exit 1; }
 sed -i.bak "s/^database_id = \"[^\"]*\"/database_id = \"$id\"/" wrangler.toml && rm -f wrangler.toml.bak
 echo "database $id"
 
 echo "== 3/5 Tables"
-"${W[@]}" d1 execute ff7recomp-community --remote --file schema.sql --yes >/dev/null
+"${W[@]}" d1 execute ff7recomp-community --remote --file schema.sql --yes
 echo "tables ready"
 
 echo "== 4/5 Deploy"
@@ -37,7 +42,7 @@ url="$(printf '%s\n' "$out" | grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' | 
 [ -n "$url" ] || { echo "Deployed, but no workers.dev address was printed (see above)."; exit 1; }
 
 echo "== 5/5 Secrets"
-have="$("${W[@]}" secret list 2>/dev/null || true)"
+have="$("${W[@]}" secret list 2>/dev/null || true)"   # (a variable, not a pipe: see step 1)
 if ! printf '%s' "$have" | grep -q '"SALT"'; then
   openssl rand -hex 32 | "${W[@]}" secret put SALT >/dev/null
   echo "SALT set (random, never shown)"
