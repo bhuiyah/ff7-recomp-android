@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# deploy.sh: puts the community setups server on your Cloudflare account, start to finish.
+# Your only step: a browser tab opens -> sign in -> Allow (and, on a brand-new account,
+# pick a workers.dev subdomain when asked). Safe to run again: it reuses what is there.
+#   usage: bash deploy.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+W=(npx --yes wrangler@4.162.0)
+
+command -v node >/dev/null    || { echo "Node.js is needed first: brew install node   (or https://nodejs.org)"; exit 1; }
+command -v openssl >/dev/null || { echo "openssl is needed (it comes with macOS)"; exit 1; }
+
+echo "== 1/5 Cloudflare sign-in"
+if "${W[@]}" whoami 2>&1 | grep -q "not authenticated"; then "${W[@]}" login; fi
+
+db_id() {
+  "${W[@]}" d1 list --json 2>/dev/null | node -e '
+    let s = ""; process.stdin.on("data", d => s += d).on("end", () => {
+      try { const d = JSON.parse(s).find(x => x.name === "ff7recomp-community"); process.stdout.write(d ? d.uuid : ""); }
+      catch (e) { process.stdout.write(""); } });'
+}
+
+echo "== 2/5 Database"
+id="$(db_id)"
+if [ -z "$id" ]; then "${W[@]}" d1 create ff7recomp-community >/dev/null; id="$(db_id)"; fi
+[ -n "$id" ] || { echo "Could not create or find the database ff7recomp-community."; exit 1; }
+sed -i.bak "s/^database_id = \"[^\"]*\"/database_id = \"$id\"/" wrangler.toml && rm -f wrangler.toml.bak
+echo "database $id"
+
+echo "== 3/5 Tables"
+"${W[@]}" d1 execute ff7recomp-community --remote --file schema.sql --yes >/dev/null
+echo "tables ready"
+
+echo "== 4/5 Deploy"
+out="$("${W[@]}" deploy 2>&1 | tee /dev/stderr)"
+url="$(printf '%s\n' "$out" | grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' | head -1)"
+[ -n "$url" ] || { echo "Deployed, but no workers.dev address was printed (see above)."; exit 1; }
+
+echo "== 5/5 Secrets"
+have="$("${W[@]}" secret list 2>/dev/null || true)"
+if ! printf '%s' "$have" | grep -q '"SALT"'; then
+  openssl rand -hex 32 | "${W[@]}" secret put SALT >/dev/null
+  echo "SALT set (random, never shown)"
+fi
+if ! printf '%s' "$have" | grep -q '"ADMIN_TOKEN"'; then
+  tok="$(openssl rand -hex 32)"
+  printf '%s' "$tok" | "${W[@]}" secret put ADMIN_TOKEN >/dev/null
+  echo
+  echo "Your admin password for the review page (save it now, e.g. in your password manager;"
+  echo "it is not shown again, and never send it to anyone):"
+  echo "    $tok"
+fi
+
+echo
+echo "Check: $(curl -s "$url/v1/setups?game=ff7" || echo 'not answering yet, try again in a minute')"
+echo
+echo "Done. Server:       $url"
+echo "     Review page:   $url/admin"
+echo "Send the server address (not the password) to the FF7Recomp session."

@@ -4,7 +4,18 @@ A Cloudflare Worker with a D1 database. Players share a profile's mod list from 
 
 Free tier: 100,000 requests a day and 5 GB of D1 storage, which is far more than this needs.
 
-## Deploying (once)
+## Deploying: one command
+On a Mac or Linux machine with Node.js (`brew install node`):
+```
+git clone -b community-server https://github.com/bhuiyah/ff7-recomp-android.git ff7-community-server
+cd ff7-community-server
+bash deploy.sh
+```
+It signs in to Cloudflare in your browser, where you click Allow. On a new account it also asks for a workers.dev subdomain. Then it creates the database and tables, deploys, and sets the two secrets. It prints your admin password once, so save it, and it prints the server address. Running it again is safe.
+
+Put the address in FF7Recomp's `setups/setups.json` as `"community"` (FF8 and FF9 read their own). Review shared setups at `<address>/admin`.
+
+## Deploying by hand
 1. Create a free Cloudflare account at dash.cloudflare.com. Only you can do this step.
 2. In this folder:
    ```
