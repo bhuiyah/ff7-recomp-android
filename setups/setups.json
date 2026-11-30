@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "community": "",
+  "community": "https://ff7recomp-community.comm-presets.workers.dev",
   "about": "FF7Recomp's ready-made setups: catalog mods (7th Heaven catalog IDs), load order top first. The app reads this file from the repository; edit it to add or change a setup without a release.",
   "setups": [
     {
