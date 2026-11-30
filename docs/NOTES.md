@@ -976,3 +976,12 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   face fine), lighting switch on GLES (models drawn) and Vulkan (lit vs flat), option pictures switch with the choice,
   Latest dates, update dots, layout editor (sticks, areas, one-by-one, grid), floating stick walking in a field,
   auto-hide after 3 s, vibration (CLICK effects logged by vibrator_manager). Auto-fire remap checked by reading only.
+
+## 2026-11-29: Settings opens as its own page (1.1.65; FF8Recomp 0.2.10 parity)
+- The menu entry reads "Settings ›". Opening it swaps the left menu window for one with "‹ Back", a "Settings" label and
+  a table of contents (one entry per heading(); a repeated heading, "Controller", is listed once). A tap smooth-scrolls
+  to the heading. The page's scroll listener highlights the section being read (the last heading at or above the top,
+  or the last entry at the very end), and requestRectangleOnScreen keeps it in view.
+- Back, B and system back (onBackPressed) return to the page before Settings, with focus on the Settings entry. The left
+  ScrollView goes back to the top when the windows swap (the long contents list had left the title cut off); FF8 told.
+- Checked on the Thor (release build): jump to Display, scroll-follow down to Mod cache, Back entry, B, system back.
