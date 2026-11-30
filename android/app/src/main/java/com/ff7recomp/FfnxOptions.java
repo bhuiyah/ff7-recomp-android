@@ -59,6 +59,9 @@ final class FfnxOptions {
         // once changed it wins over the mods, so it can also be turned off with Gaia enabled
         new Opt("enable_lighting", "Advanced lighting",
                 "FFNx's real-time lighting and shadows on 3D models. Heavier on the GPU: lower the resolution if it slows down", false),
+        // GitHub #96 follow-up: lighting in fields and on the world map, off in battles (heavier there)
+        new Opt("ff7r_lighting_off_in_battle", "Advanced lighting off in battles",
+                "With Advanced lighting on: battles are drawn without it (they are the heaviest part), fields and the world map keep it", false),
     };
 
     private FfnxOptions() {}
