@@ -1,0 +1,28 @@
+name = "ff7recomp-community"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# No request logs: Workers Logs and Logpush stay off, so no address or header is kept anywhere.
+logpush = false
+[observability]
+enabled = false
+
+# The 7th Heaven catalogs' mod ids are refreshed daily; old rate-limit rows and day keys deleted.
+[triggers]
+crons = ["17 4 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ff7recomp-community"
+database_id = "00000000-0000-0000-0000-000000000000"   # replaced by `wrangler d1 create` (see README)
+
+# Per-address limit of 60 requests a minute, counted at Cloudflare's edge (nothing stored here).
+[[ratelimits]]
+name = "MINUTE"
+namespace_id = "1001"
+simple = { limit = 60, period = 60 }
+
+# Secrets (never in this file): SALT and ADMIN_TOKEN, each 32+ random characters:
+#   npx wrangler@4.162.0 secret put SALT
+#   npx wrangler@4.162.0 secret put ADMIN_TOKEN
