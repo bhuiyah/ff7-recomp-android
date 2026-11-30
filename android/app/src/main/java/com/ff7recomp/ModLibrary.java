@@ -93,6 +93,8 @@ final class ModLibrary {
     }
 
     final File dir, profile;
+    /** Named mod lists (2.0): files/profiles/<name>.xml; the active one is mirrored as profile.xml. */
+    final File profilesDir;
     // Replaced whole (never emptied and refilled) and copy-on-write: the conflict check reads it
     // on a background thread while the launcher reloads it.
     volatile List<Mod> mods = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -100,6 +102,7 @@ final class ModLibrary {
     ModLibrary(File filesDir) {
         dir = new File(filesDir, "mods");
         profile = new File(dir, "profile.xml");
+        profilesDir = new File(filesDir, "profiles");   // not under mods/: a folder there is a mod
         dir.mkdirs();
     }
 
@@ -403,8 +406,14 @@ final class ModLibrary {
     /** The game language (en, fr, de, es): mods pick their files for it (7th Heaven's Language). */
     String language = "en";
 
-    /** Write profile.xml (atomically: a half-written profile would drop every mod). */
+    /** Write profile.xml and the active profile's own copy. */
     void save() throws Exception {
+        writeMods();
+        saveActiveProfile();
+    }
+
+    /** Write profile.xml (atomically: a half-written profile would drop every mod). */
+    private void writeMods() throws Exception {
         File tmp = new File(dir, "profile.xml.part");
         try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) {
             w.write("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Profile Language=\"" + xml(language) + "\">\n");
@@ -419,6 +428,267 @@ final class ModLibrary {
             w.write("</Profile>\n");
         }
         if (!tmp.renameTo(profile)) throw new java.io.IOException("cannot replace " + profile);
+    }
+
+    // ------------------------------------------------------------------ profiles (2.0)
+    static final String DEFAULT_PROFILE = "Default";
+
+    /** One line of a profile: an installed mod (path), or one a ready-made setup is still
+     *  waiting to download (catalog id and name, no path yet). */
+    static final class Entry {
+        String path = "", id = "", name = "";
+        boolean enabled;
+        final Map<String, Integer> chosen = new LinkedHashMap<>();
+        boolean waiting() { return path.isEmpty(); }
+    }
+
+    String activeProfile() {
+        try {
+            String n = new String(java.nio.file.Files.readAllBytes(new File(profilesDir, "active.txt").toPath()), StandardCharsets.UTF_8).trim();
+            if (!n.isEmpty()) return n;
+        } catch (Exception ignored) { }
+        return DEFAULT_PROFILE;
+    }
+
+    private void setActive(String name) throws Exception {
+        profilesDir.mkdirs();
+        writeAtomic(new File(profilesDir, "active.txt"), name + "\n");
+    }
+
+    File profileFile(String name) {
+        String f = name.replaceAll("[^\\p{L}\\p{N} _.()\\[\\]-]", "_").trim();
+        if (f.isEmpty() || f.startsWith(".")) f = "_" + f;
+        return new File(profilesDir, f + ".xml");
+    }
+
+    /** Every profile's name, the active one included (it may not be written yet). */
+    List<String> profileNames() {
+        List<String> out = new ArrayList<>();
+        File[] fs = profilesDir.listFiles();
+        if (fs != null) for (File f : fs) {
+            if (!f.getName().endsWith(".xml")) continue;
+            String n = profileName(f);
+            if (n != null && !containsIgnoreCase(out, n)) out.add(n);
+        }
+        String a = activeProfile();
+        if (!containsIgnoreCase(out, a)) out.add(a);
+        out.sort(String::compareToIgnoreCase);
+        return out;
+    }
+
+    static boolean containsIgnoreCase(List<String> l, String s) {
+        for (String x : l) if (x.equalsIgnoreCase(s)) return true;
+        return false;
+    }
+
+    private static String profileName(File f) {
+        try {
+            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f);
+            String n = doc.getDocumentElement().getAttribute("Name");
+            return n.isEmpty() ? null : n;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    static List<Entry> readProfile(File f) {
+        List<Entry> out = new ArrayList<>();
+        if (!f.isFile()) return out;
+        try {
+            Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(f);
+            NodeList list = doc.getElementsByTagName("Mod");
+            for (int i = 0; i < list.getLength(); i++) {
+                Element e = (Element) list.item(i);
+                Entry x = new Entry();
+                x.path = e.getAttribute("Path");
+                x.id = e.getAttribute("ID").toLowerCase(Locale.ROOT);
+                x.name = e.getAttribute("Name");
+                x.enabled = "true".equalsIgnoreCase(e.getAttribute("Enabled"));
+                NodeList opts = e.getElementsByTagName("Option");
+                for (int k = 0; k < opts.getLength(); k++) {
+                    Element o = (Element) opts.item(k);
+                    try { x.chosen.put(o.getAttribute("ID").toLowerCase(Locale.ROOT), Integer.parseInt(o.getAttribute("Value"))); }
+                    catch (NumberFormatException ignored) { }
+                }
+                if (!x.path.isEmpty() || !x.id.isEmpty()) out.add(x);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "profile " + f.getName() + " unreadable: " + e);
+        }
+        return out;
+    }
+
+    void writeProfile(String name, List<Entry> entries) throws Exception {
+        profilesDir.mkdirs();
+        StringBuilder w = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<Profile Name=\"" + xml(name) + "\">\n");
+        for (Entry e : entries) {
+            w.append("  <Mod");
+            if (!e.path.isEmpty()) w.append(" Path=\"").append(xml(e.path)).append('"');
+            if (!e.id.isEmpty()) w.append(" ID=\"").append(xml(e.id)).append('"');
+            if (!e.name.isEmpty()) w.append(" Name=\"").append(xml(e.name)).append('"');
+            w.append(" Enabled=\"").append(e.enabled ? "true" : "false").append('"');
+            if (e.chosen.isEmpty()) { w.append("/>\n"); continue; }
+            w.append(">\n");
+            for (Map.Entry<String, Integer> o : e.chosen.entrySet())
+                w.append("    <Option ID=\"").append(xml(o.getKey())).append("\" Value=\"").append(o.getValue()).append("\"/>\n");
+            w.append("  </Mod>\n");
+        }
+        w.append("</Profile>\n");
+        writeAtomic(profileFile(name), w.toString());
+    }
+
+    private static void writeAtomic(File f, String text) throws Exception {
+        File tmp = new File(f.getPath() + ".part");
+        try (Writer w = new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8)) { w.write(text); }
+        if (!tmp.renameTo(f)) throw new java.io.IOException("cannot replace " + f);
+    }
+
+    private static Entry entryOf(Mod m) {
+        Entry e = new Entry();
+        e.path = m.file;
+        e.enabled = m.enabled;
+        e.chosen.putAll(m.chosen);
+        return e;
+    }
+
+    /** The active profile's file from the mod list as it is now; the mods it still waits for
+     *  keep their place (after the line that was above them). */
+    void saveActiveProfile() throws Exception {
+        String name = activeProfile();
+        List<Entry> old = readProfile(profileFile(name));
+        List<Entry> now = new ArrayList<>();
+        for (Mod m : mods) now.add(entryOf(m));
+        for (int i = 0; i < old.size(); i++) {
+            Entry w = old.get(i);
+            if (!w.waiting()) continue;
+            int at = 0;
+            for (int k = i - 1; k >= 0; k--) {
+                int idx = indexOf(now, old.get(k));
+                if (idx >= 0) { at = idx + 1; break; }
+            }
+            now.add(at, w);
+        }
+        writeProfile(name, now);
+    }
+
+    private static int indexOf(List<Entry> l, Entry e) {
+        for (int i = 0; i < l.size(); i++) {
+            Entry x = l.get(i);
+            if (!e.path.isEmpty() ? e.path.equalsIgnoreCase(x.path) : (x.waiting() && e.id.equalsIgnoreCase(x.id))) return i;
+        }
+        return -1;
+    }
+
+    /** The mods a profile still waits for (a ready-made setup's downloads). */
+    List<Entry> waitingFor(String name) {
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : readProfile(profileFile(name))) if (e.waiting()) out.add(e);
+        return out;
+    }
+
+    /** Puts the list in a profile's order, states and options. A waiting entry whose mod is
+     *  installed now (idToFile: catalog id -> file, may be null) takes its place and is written
+     *  back with its file. Mods the profile never had go last, off. */
+    private void apply(String name, List<Entry> entries, java.util.function.Function<String, String> idToFile) throws Exception {
+        List<Mod> rest = new ArrayList<>(mods), placed = new ArrayList<>();
+        boolean resolved = false;
+        for (Entry e : entries) {
+            String file = e.path;
+            if (e.waiting() && idToFile != null && !e.id.isEmpty()) {
+                String f = idToFile.apply(e.id);
+                if (f != null) file = f;
+            }
+            if (file.isEmpty()) continue;
+            Mod m = null;
+            for (Mod x : rest) if (x.file.equalsIgnoreCase(file)) { m = x; break; }
+            if (m == null) continue;
+            boolean wasWaiting = e.waiting();
+            if (wasWaiting) { e.path = m.file; resolved = true; }
+            rest.remove(m);
+            m.enabled = e.enabled;
+            // a setup that sets no options leaves the mod's own; a saved profile has them all
+            if (!wasWaiting || !e.chosen.isEmpty()) { m.chosen.clear(); m.chosen.putAll(e.chosen); }
+            placed.add(m);
+        }
+        for (Mod m : rest) { m.enabled = false; placed.add(m); }
+        mods = new java.util.concurrent.CopyOnWriteArrayList<>(placed);
+        if (resolved) writeProfile(name, entries);
+    }
+
+    /** Switches to another profile (the one left keeps its changes); a name with no file yet
+     *  starts with every mod off. */
+    void switchProfile(String name, java.util.function.Function<String, String> idToFile) throws Exception {
+        saveActiveProfile();
+        setActive(name);
+        apply(name, readProfile(profileFile(name)), idToFile);
+        save();
+    }
+
+    /** A new profile: a copy of the active one, or every mod off. Then it is the active one. */
+    void newProfile(String name, boolean copy) throws Exception {
+        saveActiveProfile();
+        List<Entry> es = copy ? readProfile(profileFile(activeProfile())) : new ArrayList<>();
+        if (!copy) for (Mod m : mods) { Entry e = entryOf(m); e.enabled = false; es.add(e); }
+        writeProfile(name, es);
+        setActive(name);
+        apply(name, es, null);
+        save();
+    }
+
+    void renameProfile(String from, String to) throws Exception {
+        boolean active = from.equalsIgnoreCase(activeProfile());
+        if (active) saveActiveProfile();
+        File old = profileFile(from);
+        writeProfile(to, readProfile(old));
+        if (!old.equals(profileFile(to))) old.delete();
+        if (active) setActive(to);
+    }
+
+    /** Deletes a profile that is not the active one. */
+    void deleteProfile(String name) {
+        if (name.equalsIgnoreCase(activeProfile())) return;
+        profileFile(name).delete();
+    }
+
+    /** Writes a profile from a ready-made setup and switches to it: its mods first, in its
+     *  order (installed ones by file, the rest waiting for their downloads), every other mod off. */
+    void useSetup(String name, List<Entry> entries, java.util.function.Function<String, String> idToFile) throws Exception {
+        saveActiveProfile();
+        List<Entry> es = new ArrayList<>(entries);
+        for (Mod m : mods) {
+            boolean listed = false;
+            for (Entry e : entries) {
+                String f = !e.path.isEmpty() ? e.path : idToFile == null || e.id.isEmpty() ? null : idToFile.apply(e.id);
+                if (f != null && f.equalsIgnoreCase(m.file)) listed = true;
+            }
+            if (listed) continue;
+            Entry off = entryOf(m);
+            off.enabled = false;
+            es.add(off);
+        }
+        writeProfile(name, es);
+        setActive(name);
+        apply(name, es, idToFile);
+        save();
+    }
+
+    /** A mod the download queue just installed. If the active profile waits for it (a
+     *  setup), it takes that place, state and options: true. If another profile waits for
+     *  it, it stays off here: true. Otherwise false (the caller switches it on). */
+    boolean placeDownloaded(String catalogId, String file) throws Exception {
+        String active = activeProfile();
+        List<Entry> es = readProfile(profileFile(active));
+        for (Entry e : es) if (e.waiting() && e.id.equalsIgnoreCase(catalogId)) {
+            apply(active, es, id -> id.equalsIgnoreCase(catalogId) ? file : null);
+            save();
+            return true;
+        }
+        File[] fs = profilesDir.listFiles();
+        if (fs != null) for (File f : fs) {
+            if (!f.getName().endsWith(".xml") || f.equals(profileFile(active))) continue;
+            for (Entry e : readProfile(f)) if (e.waiting() && e.id.equalsIgnoreCase(catalogId)) return true;
+        }
+        return false;
     }
 
     private static String xml(String s) {

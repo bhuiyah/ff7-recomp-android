@@ -8,8 +8,8 @@ android {
         applicationId 'com.ff7recomp'
         minSdk 29
         targetSdk 35
-        versionCode 138
-        versionName '1.1.69'
+        versionCode 160
+        versionName '2.0.0'
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', "-DFF7_BUNDLE_GAME=${project.findProperty('bundleGame') ?: 'OFF'}",
                                          "-DFF7_ASAN=${project.findProperty('asan') ?: 'OFF'}" } }
@@ -46,7 +46,7 @@ android {
     // runtime's archives, as jniLibs (executed from the native library folder, so extracted:
     // useLegacyPackaging) and assets/kit.zip.
     sourceSets { main {
-        assets.srcDirs += ["${rootDir}/../build/apk-assets", "${rootDir}/../build/device-kit/assets"]
+        assets.srcDirs += ["${rootDir}/../build/apk-assets", "${rootDir}/../build/device-kit/assets", "${rootDir}/../setups"]   // setups.json: ready-made setups (2.0)
         jniLibs.srcDirs += ["${rootDir}/../build/device-kit/jni"]
         if (project.findProperty('asan') == 'ON') {   // the NDK's ASan runtime and wrap.sh (tools/asan/setup.sh, android/app/asan)
             jniLibs.srcDirs += ['asan/jni']

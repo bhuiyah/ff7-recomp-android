@@ -25,6 +25,7 @@ final class BoosterIcons extends View {
     private final RectF r = new RectF();
     private final Path path = new Path();
     private int speed = 1, slow;                 // slow: slow motion in percent, 0 off (#79)
+    private String speedx = "1";                 // the exact multiple ("1.5"): FF8Recomp #18, all ports
     private boolean noBattles, battlePlus;
     // achievement banner (src/ffnx_port/achievements.cpp): shown for a few seconds per unlock
     private long achSeq = -1, achUntil;
@@ -41,9 +42,10 @@ final class BoosterIcons extends View {
             try {
                 JSONObject s = new JSONObject(CompanionView.snapshot());
                 int sp = Math.max(1, s.optInt("speed", 1)), sl = s.optInt("slow");
+                String sx = s.optString("speedx", String.valueOf(sp));
                 boolean nb = s.optInt("noenc") == 1, bp = s.optInt("bplus") == 1;
-                if (sp != speed || sl != slow || nb != noBattles || bp != battlePlus) {
-                    speed = sp; slow = sl; noBattles = nb; battlePlus = bp;
+                if (sp != speed || sl != slow || nb != noBattles || bp != battlePlus || !sx.equals(speedx)) {
+                    speed = sp; slow = sl; noBattles = nb; battlePlus = bp; speedx = sx;
                     invalidate();
                 }
                 long seq = s.optLong("achseq", 0);
@@ -98,7 +100,7 @@ final class BoosterIcons extends View {
         float right = getWidth() - 22 * s;
         if (battlePlus) { badge(c, right - size, top, size, 0xCCB0304A); heartPlus(c, right - size, top, size); right -= size + gap; }
         if (noBattles) { badge(c, right - size, top, size, 0xCC2D5FA8); noEncounter(c, right - size, top, size); right -= size + gap; }
-        if (speed > 1) { badge(c, right - size, top, size, 0xCC2E8A57); speedMark(c, right - size, top, size, speed + "×", false); }
+        if (speed > 1) { badge(c, right - size, top, size, 0xCC2E8A57); speedMark(c, right - size, top, size, speedx + "×", false); }
         else if (slow > 0) { badge(c, right - size, top, size, 0xCC8A6A2E); speedMark(c, right - size, top, size, slow == 50 ? "½×" : slow == 25 ? "¼×" : slow + "%", true); }
         if (System.currentTimeMillis() < achUntil) achievementBanner(c, s);
     }
@@ -163,7 +165,7 @@ final class BoosterIcons extends View {
             c.drawLine(cx, cy, cx - d, cy + h, ink);
         }
         ink.setStyle(Paint.Style.FILL);
-        ink.setTextSize(size * 0.36f);
+        ink.setTextSize(size * (mult.length() > 2 ? 0.28f : 0.36f));   // "1.5×" fits the badge
         c.drawText(mult, x + size / 2, y + size * 0.88f, ink);
     }
 

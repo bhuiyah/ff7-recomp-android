@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "community": "",
+  "about": "FF7Recomp's ready-made setups: catalog mods (7th Heaven catalog IDs), load order top first. The app reads this file from the repository; edit it to add or change a setup without a release.",
+  "setups": [
+    {
+      "id": "remastered",
+      "name": "Remastered",
+      "summary": "The full modern look: voice acting, remastered music, new models, field textures and AI-upscaled movies.",
+      "description": "Finishing Touch and Enhanced Stock UI for the menus, Echo-S voice acting, Cosmo Memory and the Arranged Soundtrack, ChaOS character models, Cosmos Limit Break field textures and the SYW Unified movies. A large download: keep about 14 GB free.",
+      "tested": "Played on an AYN Thor with FF7Recomp 2.0",
+      "mods": [
+        { "id": "c706f3c9-b6e2-41c6-a603-b8c2b03cbb4b", "name": "[Tsunamods] Finishing Touch" },
+        { "id": "2b49d831-6556-41df-9ddb-d1a6e937f548", "name": "[Tsunamods] Enhanced Stock UI" },
+        { "id": "ed5a8c57-56bf-4cf1-acfa-8e5347f27463", "name": "[Tsunamods] Arranged Soundtrack" },
+        { "id": "2e4c6623-97b9-4d5c-b2f3-b4f24f06a911", "name": "[Tsunamods] Cosmo Memory" },
+        { "id": "09e81530-3f09-46b9-831b-df431b8f319c", "name": "[Tsunamods] Echo-S" },
+        { "id": "7c6a0289-ae89-411d-836a-531e78938401", "name": "Cosmos Limit Break" },
+        { "id": "7d42b459-ce44-40cc-b4b2-4ba6301538d4", "name": "ChaOS" },
+        { "id": "50000000-5555-ff75-5775-734000000005", "name": "[Tsunamods] SYW Unified FMV" }
+      ]
+    },
+    {
+      "id": "lite",
+      "name": "Remastered Lite",
+      "summary": "Sharper battles, spells and world map with the remastered menus and music, in about 1 GB.",
+      "description": "Enhanced Stock UI, the Arranged Soundtrack and the SYW Unified battle, spell, world map and minigame textures. For phones and handhelds with less space; the field keeps its original look.",
+      "tested": "Played on an AYN Thor with FF7Recomp 2.0",
+      "mods": [
+        { "id": "2b49d831-6556-41df-9ddb-d1a6e937f548", "name": "[Tsunamods] Enhanced Stock UI" },
+        { "id": "ed5a8c57-56bf-4cf1-acfa-8e5347f27463", "name": "[Tsunamods] Arranged Soundtrack" },
+        { "id": "50000000-5555-ff75-5775-700000000001", "name": "[Tsunamods] SYW Unified Battle Textures" },
+        { "id": "50000000-5555-ff75-5775-700000000003", "name": "[Tsunamods] SYW Unified Spells Textures" },
+        { "id": "50000000-5555-ff75-5775-700000000006", "name": "[Tsunamods] SYW Unified WorldMap Textures" },
+        { "id": "50000000-5555-ff75-5775-720000000004", "name": "[Tsunamods] SYW Unified Minigame Textures" }
+      ]
+    },
+    {
+      "id": "chibi",
+      "name": "Chibi",
+      "summary": "The original's charm, redrawn: NinoStyle chibi characters on the field and in battle.",
+      "description": "NinoStyle Chibi Field Models and NinoStyle Battle Models, with Enhanced Stock UI and the Arranged Soundtrack.",
+      "tested": "Played on an AYN Thor with FF7Recomp 2.0",
+      "mods": [
+        { "id": "2b49d831-6556-41df-9ddb-d1a6e937f548", "name": "[Tsunamods] Enhanced Stock UI" },
+        { "id": "ed5a8c57-56bf-4cf1-acfa-8e5347f27463", "name": "[Tsunamods] Arranged Soundtrack" },
+        { "id": "2b25060c-c60e-426e-ac46-f85439e903e2", "name": "NinoStyle Chibi Field Models" },
+        { "id": "2b25060c-c60e-426e-ac46-f85439e903e3", "name": "NinoStyle Battle Models" }
+      ]
+    },
+    {
+      "id": "original",
+      "name": "Original game",
+      "summary": "FINAL FANTASY VII as it shipped: every mod off.",
+      "description": "Your mods stay installed; this profile just has them all off. Switch back to another profile at any time.",
+      "tested": "",
+      "mods": []
+    }
+  ]
+}

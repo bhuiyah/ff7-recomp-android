@@ -83,6 +83,10 @@ public class LauncherActivity extends Activity {
     private String catQuery = "", catCategory = null;      // the Get mods page's filters
     private boolean catInstalledOnly;
     private boolean catLatest, catUpdates;                 // Get mods > Latest / Updates (GitHub #94)
+    private boolean catSetups;                             // Get mods > Setups: ready-made setups (2.0)
+    private Setups setups;
+    private Community community;                           // Get mods > Community: setups players shared (2.0)
+    private boolean catCommunity, communityNewest;
     private final java.util.Map<String, android.graphics.Bitmap> previews = new java.util.HashMap<>();
     private SharedPreferences prefs;
     private FrameLayout content;
@@ -283,6 +287,8 @@ public class LauncherActivity extends Activity {
                 if (wasUpdate) return;
                 ModLibrary l = new ModLibrary(files);
                 l.load();
+                // a ready-made setup waiting for it: its place, state and options in that profile (2.0)
+                try { if (l.placeDownloaded(m.id, file)) return; } catch (Exception e) { android.util.Log.w("FF7Recomp", "setup placement: " + e); }
                 for (ModLibrary.Mod lm : l.mods) if (lm.file.equalsIgnoreCase(file)) lm.enabled = true;
                 try { l.save(); } catch (Exception ignored) { }
             });
@@ -300,6 +306,8 @@ public class LauncherActivity extends Activity {
         library = new ModLibrary(install.files);
         queueFor(this);
         catalog = sCatalog;
+        setups = new Setups(this, install.files);
+        community = new Community(getSharedPreferences("launcher", MODE_PRIVATE), install.files);
         downloader = sDownloader;
         queue = sQueue;
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
@@ -401,7 +409,7 @@ public class LauncherActivity extends Activity {
         hideSystemBars();
         show(ready() ? "mods" : "game");
         // catalogs older than a day are fetched quietly in the background (as 7th Heaven does)
-        new Thread(() -> { catalog.refresh(false); runOnUiThread(this::refresh); }).start();
+        new Thread(() -> { catalog.refresh(false); setups.refresh(); runOnUiThread(this::refresh); }).start();
         playButton.requestFocus();
     }
 
@@ -631,6 +639,7 @@ public class LauncherActivity extends Activity {
     private View modsPage() {
         LinearLayout col = column();
         col.addView(heading("Mods"));
+        col.addView(profileBar());
         TextView how = text("FF7Recomp loads the mods that are on, top first: when two change the same file, the higher one wins. "
                 + "▲▼ change the order. Get mods finds more; Add a mod file takes a .iro, .zip or .7z from Nexus Mods or another site.", 13, DIM);
         how.setPadding(0, dp(2), 0, dp(4));
@@ -992,6 +1001,7 @@ public class LauncherActivity extends Activity {
         head.addView(compact(small("⟳ Refresh", v -> background(() -> {
             progress("Checking the mod catalogs");
             String err = catalog.refresh(true);
+            setups.refresh();
             return err == null ? null : "Some catalogs could not be checked:\n" + err;
         }))));
         page.addView(head);
@@ -1034,14 +1044,18 @@ public class LauncherActivity extends Activity {
             counts.merge(m.category.toLowerCase(java.util.Locale.ROOT), 1, Integer::sum);
             if (catalog.installedOf(m) != null) installed++;
         }
-        boolean special = catInstalledOnly || catLatest || catUpdates;
-        cats.addView(category("All", total, catCategory == null && !special, v -> { catCategory = null; catInstalledOnly = catLatest = catUpdates = false; refresh(); }));
+        boolean special = catInstalledOnly || catLatest || catUpdates || catSetups || catCommunity;
+        // 2.0: ready-made setups, above the catalog's own lists
+        cats.addView(category("Setups", setups.list.size(), catSetups, v -> { catCategory = null; catInstalledOnly = catLatest = catUpdates = catCommunity = false; catSetups = true; refresh(); }));
+        cats.addView(category("Community", community.loaded ? community.list.size() : 0, catCommunity, v -> {
+            catCategory = null; catInstalledOnly = catLatest = catUpdates = catSetups = false; catCommunity = true; refresh(); }));
+        cats.addView(category("All", total, catCategory == null && !special, v -> { catSetups = catCommunity = false; catCategory = null; catInstalledOnly = catLatest = catUpdates = false; refresh(); }));
         // GitHub #94: every mod, the most recently updated first
-        cats.addView(category("Latest", total, catLatest, v -> { catCategory = null; catInstalledOnly = catUpdates = false; catLatest = true; refresh(); }));
-        cats.addView(category("Installed", installed, catInstalledOnly, v -> { catCategory = null; catLatest = catUpdates = false; catInstalledOnly = true; refresh(); }));
+        cats.addView(category("Latest", total, catLatest, v -> { catSetups = catCommunity = false; catCategory = null; catInstalledOnly = catUpdates = false; catLatest = true; refresh(); }));
+        cats.addView(category("Installed", installed, catInstalledOnly, v -> { catSetups = catCommunity = false; catCategory = null; catLatest = catUpdates = false; catInstalledOnly = true; refresh(); }));
         int upCount = catalog.updates().size();
         if (upCount > 0 || catUpdates)
-            cats.addView(category("Updates", upCount, catUpdates, v -> { catCategory = null; catInstalledOnly = catLatest = false; catUpdates = true; refresh(); }));
+            cats.addView(category("Updates", upCount, catUpdates, v -> { catSetups = catCommunity = false; catCategory = null; catInstalledOnly = catLatest = false; catUpdates = true; refresh(); }));
         View line = new View(this);
         line.setBackgroundColor(0x40FFFFFF);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
@@ -1050,7 +1064,7 @@ public class LauncherActivity extends Activity {
         for (String c : ModCatalog.CATEGORIES) {
             Integer n = counts.get(c.toLowerCase(java.util.Locale.ROOT));
             if (n == null) continue;
-            cats.addView(category(c, n, c.equals(catCategory) && !special, v -> { catCategory = c; catInstalledOnly = catLatest = catUpdates = false; refresh(); }));
+            cats.addView(category(c, n, c.equals(catCategory) && !special, v -> { catSetups = catCommunity = false; catCategory = c; catInstalledOnly = catLatest = catUpdates = false; refresh(); }));
         }
         ScrollView catScroll = scroll(cats);
         catScroll.setVerticalScrollBarEnabled(false);
@@ -1092,6 +1106,8 @@ public class LauncherActivity extends Activity {
         LinearLayout list = catList;
         list.removeAllViews();
         actionSlots.clear();
+        if (catSetups) { fillSetups(list); return; }
+        if (catCommunity) { fillCommunity(list); return; }
         int total = catalog.mods.size();
         if (total == 0) {
             list.addView(text("No catalog loaded yet. Check the internet connection and press Refresh.", 16, DIM));
@@ -1334,7 +1350,7 @@ public class LauncherActivity extends Activity {
         int waiting = queue.pendingCount() - (run != null ? 1 : 0);
         if (run != null) s.append("\n").append(run.mod.name).append(": ").append(queueLabel(run, false));
         if (waiting > 0) s.append("\n").append(waiting).append(" more queued");
-        s.append("\nFrame rate: ").append(fpsName(prefs.getInt("fps", 3))).append(boosterSpeed() > 1 ? ", " + boosterSpeed() + "× speed" : "");
+        s.append("\nFrame rate: ").append(fpsName(prefs.getInt("fps", 3))).append(boosterSpeed10() > 10 ? ", " + speedText(boosterSpeed10()) + "× speed" : "");
         if (prefs.getBoolean("no_encounters", false) || prefs.getBoolean("battle_plus", false))
             s.append("\nBoosters: ").append(prefs.getBoolean("no_encounters", false) ? "no random battles" : "")
                     .append(prefs.getBoolean("no_encounters", false) && prefs.getBoolean("battle_plus", false) ? ", " : "")
@@ -1708,19 +1724,41 @@ public class LauncherActivity extends Activity {
                 + "R1/L1 (speed), A (random battles), B (battle enhancement). Icons in the top-right corner show what is on.", 14, DIM));
         RadioGroup sg = new RadioGroup(this);
         sg.setOrientation(smallScreen ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        int curSpeed = boosterSpeed();
-        for (int sp = 1; sp <= 3; sp++) {
+        int curSpeed = boosterSpeed10();
+        for (int t : new int[] { 10, 15, 20, 30 }) {
             RadioButton rb = new RadioButton(this);
-            rb.setText(sp + "× speed   ");
+            rb.setText(speedText(t) + "× speed   ");
             rb.setTextColor(TEXT);
             rb.setTextSize(16);
             rb.setId(View.generateViewId());
-            final int v = sp;
-            rb.setOnClickListener(x -> { prefs.edit().putInt("speed", v).putBoolean("turbo", v > 1).apply(); refresh(); });
+            rb.setOnClickListener(x -> {
+                prefs.edit().putInt("speed10", t).putInt("speed", (t + 5) / 10).putBoolean("turbo", t > 10).apply();
+                refresh();
+            });
             sg.addView(rb);
-            if (sp == curSpeed) rb.setChecked(true);
+            if (t == curSpeed) rb.setChecked(true);
         }
         col.addView(sg);
+        // what the Speed button steps through in game (FF8Recomp #18, all ports)
+        TextView stepsLabel = text("Speed button", 15, TEXT);
+        stepsLabel.setPadding(0, dp(8), 0, 0);
+        col.addView(stepsLabel);
+        RadioGroup stg = new RadioGroup(this);
+        stg.setOrientation(smallScreen ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        String[] stepNames = { "1× 2× 3×", "1× 1.5× 2× 3×", "1.5× on / off", "2× on / off" };
+        int curSteps = prefs.getInt("speed_steps", 0);
+        for (int i = 0; i < stepNames.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setText(stepNames[i] + "   ");
+            rb.setTextColor(TEXT);
+            rb.setTextSize(16);
+            rb.setId(View.generateViewId());
+            final int v = i;
+            rb.setOnClickListener(x -> prefs.edit().putInt("speed_steps", v).apply());
+            stg.addView(rb);
+            if (i == curSteps) rb.setChecked(true);
+        }
+        col.addView(stg);
         CheckBox noBattles = new CheckBox(this);
         noBattles.setText("No random battles\nScripted battles and bosses still happen.");
         noBattles.setTextColor(TEXT);
@@ -2954,7 +2992,7 @@ public class LauncherActivity extends Activity {
             install.writeModCacheLimit(prefs.getInt("modcache_limit_mb", 0));   // #75
             prefs.edit().putBoolean("modcache_used", true).apply();
             install.writeQuickboot(quickbootOverride != null ? quickbootOverride : prefs.getString("quickboot", ""));
-            install.writeBoosters(boosterSpeed(), prefs.getBoolean("no_encounters", false), prefs.getBoolean("battle_plus", false),
+            install.writeBoosters(speedText(boosterSpeed10()), prefs.getInt("speed_steps", 0), prefs.getBoolean("no_encounters", false), prefs.getBoolean("battle_plus", false),
                                   prefs.getInt("perf", 1) != 2, prefs.getBoolean("save_anywhere", false),
                                   prefs.getInt("gil", 1), prefs.getInt("exp", 1), prefs.getInt("ap", 1),
                                   prefs.getBoolean("autofire", false), prefs.getInt("rumble", 0),
@@ -3042,6 +3080,463 @@ public class LauncherActivity extends Activity {
 
     private int boosterSpeed() {
         return prefs.getInt("speed", prefs.getBoolean("turbo", false) ? 2 : 1);
+    }
+
+    /** The start speed in tenths: 10, 15, 20 or 30 (1.5x: FF8Recomp #18, all ports). */
+    private int boosterSpeed10() {
+        int t = prefs.getInt("speed10", 0);
+        return t == 10 || t == 15 || t == 20 || t == 30 ? t : boosterSpeed() * 10;
+    }
+
+    private static String speedText(int tenths) {
+        return tenths % 10 == 0 ? String.valueOf(tenths / 10) : (tenths / 10) + "." + (tenths % 10);
+    }
+
+    // ------------------------------------------------------------- profiles and setups (2.0)
+    /** The installed file of a catalog mod, if it is still there. */
+    private String catalogFile(String id) {
+        ModCatalog.Installed in = catalog.installed.get(id.toLowerCase(java.util.Locale.ROOT));
+        if (in == null || in.file == null || !new File(library.dir, in.file).exists()) return null;
+        return in.file;
+    }
+
+    /** Mods page: which profile is in use, switching and managing them, and the downloads a
+     *  ready-made setup still waits for. */
+    private View profileBar() {
+        LinearLayout box = column();
+        box.setPadding(0, 0, 0, dp(6));
+        String active = library.activeProfile();
+        java.util.List<String> names = library.profileNames();
+        java.util.List<ModLibrary.Entry> wait = library.waitingFor(active);
+        // one a setup waits for is installed now (it came while another profile was in use)
+        boolean nowThere = false;
+        for (ModLibrary.Entry e : wait) if (!e.id.isEmpty() && catalogFile(e.id) != null) nowThere = true;
+        if (nowThere) {
+            try { library.switchProfile(active, this::catalogFile); } catch (Exception e) { android.util.Log.w("FF7Recomp", "profile: " + e); }
+            wait = library.waitingFor(active);
+        }
+        ViewGroup r = buttonRow();
+        android.text.SpannableStringBuilder t = new android.text.SpannableStringBuilder("Profile  ");
+        int from = t.length();
+        t.append(active);
+        t.setSpan(new android.text.style.ForegroundColorSpan(ACCENT), from, t.length(), 0);
+        t.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), from, t.length(), 0);
+        TextView label = text("", 17, DIM);
+        label.setText(t);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        label.setPadding(0, dp(6), dp(10), dp(6));
+        r.addView(label);
+        if (names.size() > 1) r.addView(small("Switch…", v -> switchProfileDialog()));
+        r.addView(small("New…", v -> newProfileDialog()));
+        r.addView(small("Rename…", v -> renameProfileDialog(active)));
+        if (names.size() > 1) r.addView(small("Delete…", v -> deleteProfileDialog()));
+        r.addView(small("Share…", v -> shareProfileDialog()));
+        r.addView(small("Ready-made setups…", v -> {
+            catCategory = null;
+            catInstalledOnly = catLatest = catUpdates = catCommunity = false;
+            catSetups = true;
+            show("catalog");
+        }));
+        box.addView(r);
+        if (!wait.isEmpty()) {
+            StringBuilder n = new StringBuilder();
+            java.util.List<ModCatalog.Mod> missing = new java.util.ArrayList<>();
+            boolean allQueued = true;
+            for (ModLibrary.Entry e : wait) {
+                ModCatalog.Mod cm = e.id.isEmpty() ? null : catalog.byId(e.id);
+                n.append(n.length() > 0 ? ", " : "").append(cm != null ? cm.name : e.name.isEmpty() ? e.id : e.name);
+                if (cm != null) {
+                    missing.add(cm);
+                    if (queue.pending(cm) == null) allQueued = false;
+                }
+            }
+            box.addView(text("⬇ This profile waits for " + wait.size() + (wait.size() == 1 ? " download: " : " downloads: ") + n
+                    + (allQueued ? ". Each mod switches on in its place when it finishes." : "."), 13, 0xFFE0C080));
+            if (!allQueued && !missing.isEmpty()) {
+                ViewGroup b = buttonRow();
+                b.addView(small("Download them", v -> enqueueSetup(missing)));
+                box.addView(b);
+            }
+        }
+        return box;
+    }
+
+    private void switchProfileDialog() {
+        java.util.List<String> names = library.profileNames();
+        String active = library.activeProfile();
+        String[] items = new String[names.size()];
+        for (int i = 0; i < items.length; i++) items[i] = names.get(i) + (names.get(i).equalsIgnoreCase(active) ? "   ✓" : "");
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Switch profile")
+                .setItems(items, (d, w) -> switchTo(names.get(w)))
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    private void switchTo(String name) {
+        if (name.equalsIgnoreCase(library.activeProfile())) return;
+        try { library.switchProfile(name, this::catalogFile); }
+        catch (Exception e) { toastDialog("Could not switch the profile: " + e.getMessage()); return; }
+        ensureConflicts();
+        refresh();
+        android.widget.Toast.makeText(this, "Profile: " + name, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** A name for a profile, or null (and says why). except: the profile being renamed. */
+    private String profileName(String typed, String except) {
+        String n = typed.trim().replaceAll("\\s+", " ");
+        if (n.length() > 40) n = n.substring(0, 40).trim();
+        if (n.isEmpty()) { toastDialog("Give the profile a name."); return null; }
+        String file = library.profileFile(n).getName();
+        for (String x : library.profileNames()) {
+            if (except != null && x.equalsIgnoreCase(except)) continue;
+            if (x.equalsIgnoreCase(n) || library.profileFile(x).getName().equalsIgnoreCase(file)) {
+                toastDialog("There is a profile called “" + x + "” already.");
+                return null;
+            }
+        }
+        return n;
+    }
+
+    private EditText nameBox(String text, LinearLayout into) {
+        EditText e = new EditText(this);
+        e.setHint("Name");
+        e.setSingleLine(true);
+        e.setText(text);
+        e.setSelection(text.length());
+        into.setPadding(dp(24), dp(8), dp(24), dp(8));
+        into.addView(e);
+        return e;
+    }
+
+    private void newProfileDialog() {
+        LinearLayout f = column();
+        EditText name = nameBox("", f);
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("New profile")
+                .setMessage("Start from the mods of “" + library.activeProfile() + "”, or with every mod off. Your mods stay installed either way.")
+                .setView(f)
+                .setPositiveButton("Copy this one", (d, w) -> makeProfile(name.getText().toString(), true))
+                .setNeutralButton("All mods off", (d, w) -> makeProfile(name.getText().toString(), false))
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    private void makeProfile(String typed, boolean copy) {
+        String n = profileName(typed, null);
+        if (n == null) return;
+        try { library.newProfile(n, copy); }
+        catch (Exception e) { toastDialog("Could not make the profile: " + e.getMessage()); return; }
+        ensureConflicts();
+        refresh();
+    }
+
+    private void renameProfileDialog(String from) {
+        LinearLayout f = column();
+        EditText name = nameBox(from, f);
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Rename “" + from + "”")
+                .setView(f)
+                .setPositiveButton("Rename", (d, w) -> {
+                    String n = profileName(name.getText().toString(), from);
+                    if (n == null || n.equals(from)) return;
+                    try { library.renameProfile(from, n); }
+                    catch (Exception e) { toastDialog("Could not rename the profile: " + e.getMessage()); return; }
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    private void deleteProfileDialog() {
+        String active = library.activeProfile();
+        java.util.List<String> others = new java.util.ArrayList<>();
+        for (String x : library.profileNames()) if (!x.equalsIgnoreCase(active)) others.add(x);
+        if (others.isEmpty()) return;
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Delete a profile")
+                .setItems(others.toArray(new String[0]), (d, w) -> {
+                    String x = others.get(w);
+                    ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                            .setMessage("Delete the profile “" + x + "”? Only its list goes: the mods stay installed.")
+                            .setPositiveButton("Delete", (d2, w2) -> { library.deleteProfile(x); refresh(); })
+                            .setNegativeButton("Cancel", null)
+                            .show());
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    /** Get mods > Setups: each ready-made setup as a card. */
+    private void fillSetups(LinearLayout list) {
+        TextView intro = text("Mod lists put together and tested on our device. Using one makes a new profile with its mods "
+                + "in the right order and downloads what's missing; your other profiles stay as they are.", 14, DIM);
+        intro.setPadding(0, 0, 0, dp(6));
+        list.addView(intro);
+        if (setups.list.isEmpty()) list.addView(text("No setups loaded. Check the internet connection and press Refresh.", 16, DIM));
+        for (Setups.Setup st : setups.list) {
+            View d = new View(this);
+            d.setBackgroundColor(0x30FFFFFF);
+            list.addView(d, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+            LinearLayout card = column();
+            card.setPadding(0, dp(8), 0, dp(8));
+            TextView t = text(st.name, 18, TEXT);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            card.addView(t);
+            card.addView(text(st.summary, 14, TEXT));
+            StringBuilder mods = new StringBuilder();
+            long kb = 0;
+            int toGet = 0, listed = 0;
+            for (Setups.Item it : st.mods) {
+                ModCatalog.Mod cm = catalog.byId(it.catalogId);
+                if (cm == null) continue;      // not in this player's catalogs
+                listed++;
+                boolean have = catalogFile(it.catalogId) != null;
+                if (!have) { kb += cm.sizeKb; toGet++; }
+                mods.append(mods.length() > 0 ? "\n" : "").append(have ? "✓  " : "•  ").append(cm.name)
+                        .append(have || cm.sizeKb <= 0 ? "" : "   " + cm.sizeText());
+            }
+            if (mods.length() > 0) {
+                TextView ml = text(mods.toString(), 13, DIM);
+                ml.setPadding(dp(8), dp(4), 0, dp(4));
+                card.addView(ml);
+            }
+            String line = st.mods.isEmpty() ? "Every mod off"
+                    : listed == 0 ? "Not in your mod catalogs"
+                    : toGet == 0 ? "Everything is installed already"
+                    : "To download: " + ModDownloader.human(kb * 1024) + " (" + toGet + " of " + listed + (listed == 1 ? " mod)" : " mods)");
+            if (!st.tested.isEmpty()) line += "   ·   " + st.tested;
+            card.addView(text(line, 13, ACCENT));
+            ViewGroup b = buttonRow();
+            Button use = small("Use this setup", v -> useSetupDialog(st));
+            use.setTag("focus:setup:" + st.id);
+            b.addView(use);
+            card.addView(b);
+            list.addView(card);
+        }
+    }
+
+    private void useSetupDialog(Setups.Setup st) {
+        java.util.List<ModCatalog.Mod> missing = new java.util.ArrayList<>();
+        long kb = 0;
+        for (Setups.Item it : st.mods) {
+            ModCatalog.Mod cm = catalog.byId(it.catalogId);
+            if (cm != null && catalogFile(it.catalogId) == null) { missing.add(cm); kb += cm.sizeKb; }
+        }
+        String name = st.name;
+        for (int k = 2; profileNameTaken(name); k++) name = st.name + " " + k;
+        final String profile = name;
+        String msg = st.description + "\n\n"
+                + (st.mods.isEmpty() ? "" : missing.isEmpty() ? "Everything it needs is installed already.\n\n"
+                : "It downloads " + missing.size() + (missing.size() == 1 ? " mod" : " mods") + " (" + ModDownloader.human(kb * 1024)
+                  + "). Each one switches on in its place when it finishes; you can play meanwhile.\n\n")
+                + "It becomes a new profile, “" + profile + "”. Your other profiles stay as they are; switch back on the Mods page.";
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(st.name)
+                .setMessage(msg)
+                .setPositiveButton("Use it", (d, w) -> useSetup(st, profile, missing))
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    private boolean profileNameTaken(String n) {
+        String file = library.profileFile(n).getName();
+        for (String x : library.profileNames())
+            if (x.equalsIgnoreCase(n) || library.profileFile(x).getName().equalsIgnoreCase(file)) return true;
+        return false;
+    }
+
+    private void useSetup(Setups.Setup st, String profile, java.util.List<ModCatalog.Mod> missing) {
+        java.util.List<ModLibrary.Entry> es = new java.util.ArrayList<>();
+        for (Setups.Item it : st.mods) {
+            ModCatalog.Mod cm = catalog.byId(it.catalogId);
+            if (cm == null) continue;
+            ModLibrary.Entry e = new ModLibrary.Entry();
+            String f = catalogFile(it.catalogId);
+            if (f != null) {
+                e.path = f;
+                // the mod's own option choices, then the setup's
+                for (ModLibrary.Mod m : library.mods) if (m.file.equalsIgnoreCase(f)) e.chosen.putAll(m.chosen);
+            } else {
+                e.id = it.catalogId;
+                e.name = cm.name;
+            }
+            e.enabled = true;
+            e.chosen.putAll(it.options);
+            es.add(e);
+        }
+        try { library.useSetup(profile, es, this::catalogFile); }
+        catch (Exception e) { toastDialog("Could not use the setup: " + e.getMessage()); return; }
+        if (!missing.isEmpty()) enqueueSetup(missing);
+        if (st.id.startsWith("community:")) { String cid = st.id.substring(10); new Thread(() -> community.used(cid)).start(); }
+        ensureConflicts();
+        show("mods");
+        android.widget.Toast.makeText(this, "Profile: " + profile, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** A setup's downloads, with what they require; no conflict question: the setup was tested
+     *  as a whole. */
+    private void enqueueSetup(java.util.List<ModCatalog.Mod> wanted) {
+        java.util.List<ModCatalog.Mod> order = new java.util.ArrayList<>();
+        for (ModCatalog.Mod m : wanted) addWithRequirements(m, order, 0);
+        java.util.List<ModCatalog.Mod> todo = new java.util.ArrayList<>();
+        for (ModCatalog.Mod m : order) if (catalog.installedOf(m) == null && queue.pending(m) == null) todo.add(m);
+        if (!todo.isEmpty()) enqueue(todo);
+    }
+
+    // ------------------------------------------------------------------ community setups (2.0)
+    private String appVersion() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+    }
+
+    private boolean communityLoading;
+
+    private void loadCommunity() {
+        if (communityLoading) return;
+        communityLoading = true;
+        community.serverUrl = setups.communityUrl;
+        final boolean newest = communityNewest;
+        new Thread(() -> {
+            community.load(newest);
+            runOnUiThread(() -> {
+                communityLoading = false;
+                if ("catalog".equals(page) && catCommunity) refresh();
+            });
+        }).start();
+    }
+
+    /** Get mods > Community: what players shared, most used and liked first; this phone's own. */
+    private void fillCommunity(LinearLayout list) {
+        community.serverUrl = setups.communityUrl;
+        TextView intro = text("Setups other players shared. Each was checked before it was published, and they use mods from "
+                + "7th Heaven's catalogs only. Share your own from the Mods page (Share…).", 14, DIM);
+        intro.setPadding(0, 0, 0, dp(6));
+        list.addView(intro);
+        if (!community.available()) {
+            list.addView(text("Community setups open soon.", 16, DIM));
+            return;
+        }
+        ViewGroup sort = buttonRow();
+        Button pop = small(communityNewest ? "Popular" : "● Popular", v -> { communityNewest = false; community.loaded = false; refresh(); });
+        Button nw = small(communityNewest ? "● New" : "New", v -> { communityNewest = true; community.loaded = false; refresh(); });
+        sort.addView(compact(pop));
+        sort.addView(compact(nw));
+        sort.addView(compact(small("⟳", v -> { community.loaded = false; refresh(); })));
+        list.addView(sort);
+        if (!community.loaded) {
+            list.addView(text("Loading…", 16, DIM));
+            loadCommunity();
+            return;
+        }
+        if (community.error != null) {
+            list.addView(text("Couldn't load the community setups: " + community.error, 14, 0xFFFFC060));
+            return;
+        }
+        if (!community.mine.isEmpty()) {
+            TextView h = text("Shared from this device", 15, ACCENT);
+            h.setPadding(0, dp(8), 0, dp(2));
+            list.addView(h);
+            for (Community.Shared s : community.mine) {
+                String st = "approved".equals(s.status) ? "Published  ·  used by " + s.uses + "  ·  👍 " + s.votes
+                        : "pending".equals(s.status) ? "Waiting for review" : "Not published";
+                LinearLayout info = column();
+                info.addView(text(s.name, 15, TEXT));
+                info.addView(text(st, 13, DIM));
+                ViewGroup bs = buttonRow();
+                bs.addView(small("Withdraw", v -> ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setMessage("Withdraw “" + s.name + "”? It is deleted from the server, with its uses and votes.")
+                        .setPositiveButton("Withdraw", (d, w) -> new Thread(() -> {
+                            String err = community.withdraw(s);
+                            runOnUiThread(() -> { if (err != null) toastDialog("Not withdrawn: " + err); community.loaded = false; refresh(); });
+                        }).start())
+                        .setNegativeButton("Cancel", null).show())));
+                list.addView(details(info, bs));
+            }
+        }
+        if (community.list.isEmpty()) list.addView(text("Nothing published yet. Be the first: Mods > Share….", 16, DIM));
+        for (Community.Shared s : community.list) {
+            View d = new View(this);
+            d.setBackgroundColor(0x30FFFFFF);
+            list.addView(d, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
+            LinearLayout card = column();
+            card.setPadding(0, dp(8), 0, dp(8));
+            TextView t = text(s.name, 18, TEXT);
+            t.setTypeface(Typeface.DEFAULT_BOLD);
+            card.addView(t);
+            if (!s.description.isEmpty()) card.addView(text(s.description, 14, TEXT));
+            StringBuilder mods = new StringBuilder();
+            long kb = 0;
+            int toGet = 0, listed = 0;
+            for (Setups.Item it : s.mods) {
+                ModCatalog.Mod cm = catalog.byId(it.catalogId);
+                if (cm == null) continue;
+                listed++;
+                boolean have = catalogFile(it.catalogId) != null;
+                if (!have) { kb += cm.sizeKb; toGet++; }
+                mods.append(mods.length() > 0 ? "\n" : "").append(have ? "✓  " : "•  ").append(cm.name);
+            }
+            if (mods.length() > 0) {
+                TextView ml = text(mods.toString(), 13, DIM);
+                ml.setPadding(dp(8), dp(4), 0, dp(4));
+                card.addView(ml);
+            }
+            card.addView(text("Used by " + s.uses + "  ·  👍 " + s.votes + "   ·   "
+                    + (toGet == 0 ? "everything installed" : "to download: " + ModDownloader.human(kb * 1024)), 13, ACCENT));
+            ViewGroup b = buttonRow();
+            b.addView(small("Use this setup", v -> useSetupDialog(s.asSetup())));
+            b.addView(small(s.voted ? "👍 Liked" : "👍 Like", v -> new Thread(() -> {
+                String err = community.vote(s, !s.voted);
+                runOnUiThread(() -> { if (err != null) toastDialog("Not counted: " + err); refresh(); });
+            }).start()));
+            card.addView(b);
+            list.addView(card);
+        }
+    }
+
+    /** Mods page > Share…: this profile's catalog mods, in order with their options, to the
+     *  community server (published after review). */
+    private void shareProfileDialog() {
+        community.serverUrl = setups.communityUrl;
+        if (!community.available()) { toastDialog("Community setups open soon: sharing works once FF7Recomp's server is up."); return; }
+        java.util.List<java.util.Map.Entry<String, java.util.Map<String, Integer>>> mods = new java.util.ArrayList<>();
+        java.util.List<String> left = new java.util.ArrayList<>();
+        for (ModLibrary.Mod m : library.mods) {
+            if (!m.enabled || m.error != null) continue;
+            ModCatalog.Installed in = catalog.installedByFile(m.file);
+            if (in == null || catalog.byId(in.id) == null) { left.add(m.title()); continue; }
+            mods.add(new java.util.AbstractMap.SimpleEntry<>(in.id, new java.util.LinkedHashMap<>(m.chosen)));
+        }
+        if (mods.isEmpty()) {
+            toastDialog("This profile has no catalog mods switched on. Only mods from 7th Heaven's catalogs can be shared.");
+            return;
+        }
+        LinearLayout f = column();
+        EditText name = nameBox(library.activeProfile(), f);
+        EditText about = new EditText(this);
+        about.setHint("What it's for (optional)");
+        about.setMinLines(2);
+        about.setMaxLines(4);
+        f.addView(about);
+        String msg = "Shares this profile's " + mods.size() + (mods.size() == 1 ? " mod" : " mods") + " in their order, with their options. "
+                + "A person checks it before it is published under Get mods > Community.\n\n"
+                + "FF7Recomp sends the mod list, the name and description, and a random ID made for this app; nothing else."
+                + (left.isEmpty() ? "" : "\n\nLeft out (not from a catalog): " + android.text.TextUtils.join(", ", left));
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Share “" + library.activeProfile() + "”")
+                .setMessage(msg)
+                .setView(f)
+                .setPositiveButton("Share", (d, w) -> {
+                    String n = name.getText().toString().trim(), a = about.getText().toString().trim();
+                    background(() -> {
+                        progress("Sharing");
+                        String err = community.share(n, a, mods, appVersion());
+                        community.loaded = false;
+                        return err != null ? "Not shared: " + err
+                                : "Sent for review. Once it's published it appears under Get mods > Community, where you can follow it.";
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
     }
 
     private void saveProfile() {

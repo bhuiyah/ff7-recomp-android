@@ -551,9 +551,9 @@ final class GameInstall {
     }
 
     /** files/boosters.txt for src/ffnx_port/boosters.cpp: the game boosters a game starts with. */
-    void writeBoosters(int speed, boolean noEncounters, boolean battlePlus, boolean frameSkip, boolean saveAnywhere, int gil,
+    void writeBoosters(String speed, int speedSteps, boolean noEncounters, boolean battlePlus, boolean frameSkip, boolean saveAnywhere, int gil,
                        int exp, int ap, boolean autofire, int rumble, boolean alwaysRun) throws IOException {
-        String s = "speed=" + speed + "\nencounters=" + (noEncounters ? "off" : "on") + "\nbattle=" + (battlePlus ? "on" : "off")
+        String s = "speed=" + speed + "\nspeedsteps=" + speedSteps + "\nencounters=" + (noEncounters ? "off" : "on") + "\nbattle=" + (battlePlus ? "on" : "off")
                 + "\nframeskip=" + (frameSkip ? "on" : "off") + "\n"
                 + "saveanywhere=" + (saveAnywhere ? "on" : "off") + "\n"   // src/host/ff7_hext.cpp, at boot
                 + "gil=" + gil + "\n"                                       // gil from battles times this

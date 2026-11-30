@@ -52,7 +52,7 @@ public class TestControl extends BroadcastReceiver {
     // The launcher's settings and their types (LauncherActivity)
     private static final Map<String, Class<?>> TYPES = new HashMap<>();
     static {
-        for (String k : new String[] { "fps", "renderer", "aspect", "perf", "speed", "touch_controls", "game_language", "gil", "resolution", "exp", "ap", "rumble", "rotation_lock", "panel_key", "modcache_limit_mb", "touch_haptic", "touch_autohide", "touch_grid", "touch_float_l", "touch_float_r" })
+        for (String k : new String[] { "fps", "renderer", "aspect", "perf", "speed", "touch_controls", "game_language", "gil", "resolution", "exp", "ap", "rumble", "rotation_lock", "panel_key", "modcache_limit_mb", "touch_haptic", "touch_autohide", "touch_grid", "touch_float_l", "touch_float_r", "speed10", "speed_steps" })
             TYPES.put(k, Integer.class);
         for (String k : new String[] { "crt_filter", "framegen", "show_fps", "no_encounters", "battle_plus", "bottom_screen", "portrait", "split", "side", "side_left",
                                        "menu_sounds", "quiet_build", "turbo", "analog_controls", "save_anywhere", "bottom_buttons", "autofire", "always_run", "swap_screens",
@@ -93,7 +93,7 @@ public class TestControl extends BroadcastReceiver {
                     if (t == Integer.class) { int i = v instanceof Number ? ((Number) v).intValue() : Integer.parseInt(String.valueOf(v).trim()); e.putInt(k, i); changed.put(k, i); }
                     else if (t == Boolean.class) { boolean z = v instanceof Boolean ? (Boolean) v : Boolean.parseBoolean(String.valueOf(v).trim()); e.putBoolean(k, z); changed.put(k, z); }
                     else { String s = v == null ? "" : String.valueOf(v); if (s.equals("normal")) s = ""; e.putString(k, s); changed.put(k, s); }
-                    if (k.equals("speed")) e.putBoolean("turbo", changed.optInt("speed", 1) > 1);
+                    if (k.equals("speed")) { e.putBoolean("turbo", changed.optInt("speed", 1) > 1); e.remove("speed10"); }
                 }
                 e.commit();
                 out.put("set", changed);

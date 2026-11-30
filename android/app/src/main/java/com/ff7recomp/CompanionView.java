@@ -925,7 +925,7 @@ public class CompanionView extends View {
         String[] names = { "Speed", "Slow", "No battles", "Battle+" };
         int[] cmds = { CMD_SPEED, CMD_SLOW, CMD_BATTLES, CMD_BPLUS };
         boolean[] on = { speed > 1, slow > 0, state.optInt("noenc") == 1, state.optInt("bplus") == 1 };
-        String[] val = { speed > 1 ? speed + "×" : "OFF", slow > 0 ? slowText(slow) : "OFF", on[2] ? "ON" : "OFF", on[3] ? "ON" : "OFF" };
+        String[] val = { speed > 1 ? state.optString("speedx", String.valueOf(speed)) + "×" : "OFF", slow > 0 ? slowText(slow) : "OFF", on[2] ? "ON" : "OFF", on[3] ? "ON" : "OFF" };
         float gap = 12 * u, bh = 74 * u;
         int cols = in.width() >= 4 * 250 * u + 3 * gap ? 4 : in.width() >= 2 * 250 * u + gap ? 2 : 1;   // narrow: one under another
         float bw = (in.width() - (cols - 1) * gap) / cols;
@@ -1020,7 +1020,7 @@ public class CompanionView extends View {
                 c.drawRoundRect(b.box, 14 * u, 14 * u, fill);
             }
             String t = (battle && b.pad == PAD_Y) ? "Back" : b.label;
-            if (b.cmd == CMD_SPEED && state.optInt("speed", 1) > 1) t = "Speed " + state.optInt("speed", 1) + "×";
+            if (b.cmd == CMD_SPEED && state.optInt("speed", 1) > 1) t = "Speed " + state.optString("speedx", String.valueOf(state.optInt("speed", 1))) + "×";
             else if (b.cmd == CMD_SLOW && state.optInt("slow") > 0) t = "Slow " + slowText(state.optInt("slow"));
             else if (b.cmd == CMD_BATTLES && state.optInt("noenc") == 1) t = "No battles";
             emoji.setTextSize(30 * u);
