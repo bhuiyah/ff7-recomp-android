@@ -1031,3 +1031,20 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - On-device build with the new kit: 490 s (the PGO device clang; build_device_clang.sh needs config/clang-device.profdata.gz
   in a worktree, or it rebuilds clang without PGO).
 - versionCode: the Thor got a 140 test build, so 1.1.x continues at 141; 2.0 ships as 160.
+
+## 2026-11-30: missable warnings (2.0; FF9Recomp 1.0 parity)
+- The panels' Auto tab shows a gold "Can be missed here: N" strip while the story is in a stretch with things that
+  can't be had later. Tap it to open the list ("Before you leave <place>:"). A stretch seen for the first time opens by
+  itself once (companion prefs miss_seen), or flashes "see Auto" on another tab. Settings > Screen > Missable warnings
+  (default on) turns it off.
+- Keyed on the Game Moment (savemap +0xBA4, companion JSON "gm"). FF7_TEST_GM=n in env.txt makes the panels think the
+  story is at n, and nothing is marked seen then.
+- Missables.java has 12 stretches. Values come from FF7 Ultima's Game Moment list (github.com/maciej-trebacz/ff7-ultima,
+  src/ff7GameMoments.ts; it matches our achievement anchors); items from almarsguides and jegged, checked against
+  ff7tk's field item conditions.
+- Spoiler-free: only places the player is already in, no reasons. Left out: Aeris's gear and manual (a deadline would
+  spoil the story), the piano tune (needs a reason), shop stock (no place).
+- Checked on the Thor (2.0 test build, versionCode 142):
+  - 260 (Shinra Building): the strip appears and the list opens by itself; a tap closes it and shows the items view;
+  - 1620 (Northern Crater): works the same;
+  - the save's real moment (Mako Reactor 1) shows no strip.

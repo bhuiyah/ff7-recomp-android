@@ -1893,6 +1893,14 @@ public class LauncherActivity extends Activity {
         artBox.setChecked(prefs.getBoolean("game_art", false));
         artBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("game_art", on).apply());
         col.addView(artBox);
+        CheckBox missBox = new CheckBox(this);   // 2.0, FF9Recomp parity
+        missBox.setText("Missable warnings\nThe Auto panel lists what can only be found in the stretch of the story you're in, "
+                + "before it's gone for good. Spoiler-free: only places you've reached, never why");
+        missBox.setTextColor(TEXT);
+        missBox.setTextSize(16);
+        missBox.setChecked(prefs.getBoolean("missables", true));
+        missBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("missables", on).apply());
+        col.addView(missBox);
         CheckBox swapBox = new CheckBox(this);
         swapBox.setText("Swap screens\nThe game on the second screen and the panels on the main one. "
                 + "For devices whose main screen is the small one, such as the Ayaneo Pocket DS");
@@ -3020,6 +3028,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("bottom_screen", prefs.getBoolean("bottom_screen", true))
                     .putExtra("bottom_buttons", prefs.getBoolean("bottom_buttons", true))
                     .putExtra("game_art", prefs.getBoolean("game_art", false))
+                    .putExtra("missables", prefs.getBoolean("missables", true))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))
                     .putExtra("fps", prefs.getInt("fps", 3)), gameDisplayOptions()));

@@ -94,6 +94,69 @@ public class CompanionView extends View {
     private volatile android.graphics.Bitmap[] gameFaces;
     void setGameArt(boolean on) { gameArt = on; }
 
+    // Missable warnings (2.0, FF9Recomp parity): a gold strip on the Auto tab, its list on a tap
+    private boolean missablesOn = true;
+    private boolean missOpen;
+    private Missables.Stretch missShown;
+    private final RectF stripBox = new RectF();
+    void setMissables(boolean on) { missablesOn = on; }
+
+    /** A stretch seen for the first time opens its list once (on the Auto tab), else says where it is. */
+    private void noteStretch(Missables.Stretch ms) {
+        if (ms == missShown) return;
+        missShown = ms;
+        missOpen = false;
+        if (ms == null) return;
+        java.util.Set<String> seen = new java.util.HashSet<>(prefs.getStringSet("miss_seen", new java.util.HashSet<>()));
+        if (!seen.add(String.valueOf(ms.from))) return;
+        if (!missTest()) prefs.edit().putStringSet("miss_seen", seen).apply();   // a test moment is not remembered
+        if (tab == 0) missOpen = true;
+        else { flash = "Can be missed here: see Auto"; flashUntil = System.currentTimeMillis() + 3000; }
+    }
+
+    private Boolean missTest;
+    /** FF7_TEST_GM in files/env.txt (companion.cpp shows that moment): nothing is marked seen. */
+    private boolean missTest() {
+        if (missTest == null) {
+            missTest = false;
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(new java.io.File(Storage.root(getContext()), "env.txt")))) {
+                for (String line; (line = r.readLine()) != null; ) if (line.trim().startsWith("FF7_TEST_GM=")) missTest = true;
+            } catch (Exception ignored) { }
+        }
+        return missTest;
+    }
+
+    private java.util.List<String> wrap(String s, float size, float width) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String w : s.split(" ")) {
+            String t = line.length() == 0 ? w : line + " " + w;
+            if (line.length() > 0 && measure(t, size) > width) { out.add(line.toString()); line = new StringBuilder(w); }
+            else line = new StringBuilder(t);
+        }
+        if (line.length() > 0) out.add(line.toString());
+        return out;
+    }
+
+    /** The open list: the heading, then each thing (wrapped). */
+    private float drawMissables(Canvas c, RectF in, float y, float u, Missables.Stretch ms) {
+        float size = 29 * u, lh = 40 * u;
+        y += 44 * u;
+        for (String line : wrap(ms.heading, 31 * u, in.width())) { label(c, line, in.left, y, 31 * u, 0xFFFFD24A, Paint.Align.LEFT); y += lh; }
+        y += 6 * u;
+        for (String thing : ms.things) {
+            boolean first = true;
+            for (String line : wrap(thing, size, in.width() - 34 * u)) {
+                if (first) label(c, "•", in.left + 8 * u, y, size, 0xFFFFD24A, Paint.Align.LEFT);
+                label(c, line, in.left + 34 * u, y, size, WHITE, Paint.Align.LEFT);
+                y += lh;
+                first = false;
+            }
+            y += 8 * u;
+        }
+        return y;
+    }
+
     private void loadGameArt() {
         artAsked = true;
         final Context app = getContext().getApplicationContext();
@@ -401,6 +464,26 @@ public class CompanionView extends View {
             if (view != shownView) { shownView = view; }
             float in = 20 * u;
             RectF inner = new RectF(panelBox.left + in, panelBox.top + 12 * u, panelBox.right - in, panelBox.bottom - 12 * u);
+            // missable warnings: the strip on the Auto tab (not in battle); its list in place of the view
+            Missables.Stretch ms = missablesOn && !battle ? Missables.at(state.optInt("gm", -1)) : null;
+            noteStretch(ms);
+            stripBox.setEmpty();
+            boolean missList = false;
+            if (ms != null && tab == 0) {
+                float sh = (nar ? 76 : 58) * u;
+                stripBox.set(inner.left, inner.top, inner.right, inner.top + sh);
+                fill.setShader(null);
+                fill.setColor(0xFF5A4410);
+                c.drawRoundRect(stripBox, 10 * u, 10 * u, fill);
+                stroke.setColor(0xFFFFD24A);
+                stroke.setStrokeWidth(2 * u);
+                c.drawRoundRect(stripBox, 10 * u, 10 * u, stroke);
+                int n = ms.things.length;
+                label(c, "Can be missed here: " + n + (missOpen ? "  \u25B4" : "  \u25BE"), stripBox.left + 20 * u,
+                        stripBox.centerY() + 11 * u, 30 * u, 0xFFFFD24A, Paint.Align.LEFT);
+                inner.top += sh + 10 * u;
+                missList = missOpen;
+            }
             c.save();
             c.clipRect(panelBox.left + 4 * u, panelBox.top + 4 * u, panelBox.right - 4 * u, panelBox.bottom - 4 * u);
             float maxScroll = Math.max(0, contentH[view] - inner.height());
@@ -409,7 +492,8 @@ public class CompanionView extends View {
             toggleBoxes.clear();
             toggleCmds.clear();
             float end;
-            switch (view) {
+            if (missList) end = drawMissables(c, inner, y0, u, ms);
+            else switch (view) {
             case V_ENEMIES: end = drawEnemies(c, inner, y0, u); break;
             case V_MATERIA: end = drawMateria(c, inner, y0, u); break;
             case V_MAP: drawMap(c, inner, u); end = y0 + inner.height(); scroll[view] = 0; break;
@@ -1208,7 +1292,11 @@ public class CompanionView extends View {
             }
             if (dragging) {
                 dragging = false;
-                if (!dragMoved) {
+                if (!dragMoved && !stripBox.isEmpty() && stripBox.contains(x, y)) {
+                    Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    missOpen = !missOpen;
+                    scroll[shownView] = 0;
+                } else if (!dragMoved) {
                     for (int i = 0; i < toggleBoxes.size(); i++) {
                         if (toggleBoxes.get(i).contains(x, y)) {
                             Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
