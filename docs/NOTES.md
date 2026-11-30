@@ -1015,3 +1015,19 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   new shader takes Cloud's own shadow away and the old one does not, on Vulkan and on OpenGL ES (patch brightness 41.7
   vs 37.4, controls identical); with the normal table the room looks the same as before. The flicker did not show in the
   inn at 2x on 1.1.68 either (not reproduced; fixed from the code path).
+
+## 2026-11-30: 2.0 tested on the Thor (held for the joint FF7/FF8/FF9 launch)
+- Profiles: using the Chibi setup made a "Chibi" profile with exactly its 4 mods on, in order. Switching back to Default
+  restored profile.xml byte for byte (md5 0015c88b). Rename moves the file, the name and active.txt; Delete keeps the
+  mods installed.
+- A setup with a missing mod (test setup: ESUI + Compact Battle UI, 820 KB): the download dropped into place 2, on,
+  through ModLibrary.placeDownloaded. Too fast to see the "waits for" line.
+- Community, against wrangler dev through adb reverse (files/community_url.txt; cleartext allowed for loopback only):
+  - the list loads; Like counts once and shows "Liked"; Use makes the profile and counts a use;
+  - Share puts the right name, description, app version and mods in order in the review queue;
+  - "Shared from this device" shows Waiting for review; Withdraw deletes it on the server.
+- Speed (FF8Recomp #18 parity): the 1.5x start speed logs "speed 1.5x (button steps 1)", the badge shows 1.5x, and
+  frames run at 90 FPS. The bottom-screen Speed button steps 1.5 -> 2 -> 3 -> 1 -> 1.5, and its label and the badge agree.
+- On-device build with the new kit: 490 s (the PGO device clang; build_device_clang.sh needs config/clang-device.profdata.gz
+  in a worktree, or it rebuilds clang without PGO).
+- versionCode: the Thor got a 140 test build, so 1.1.x continues at 141; 2.0 ships as 160.
