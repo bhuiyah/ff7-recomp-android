@@ -1000,3 +1000,18 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - Same mismatch remains for FFNx.SFX/music/voice/ambient/time/vibrate tables (upstream: sfx/config.toml,
   music/vgmstream/config.toml, voice/, ambient/, time/, vibrate/ff8/*.toml, data/FFNx.multibyte.toml). Not changed:
   each affects audio and needs its own test.
+
+## 2026-11-30: field shadows on lower floors, shadow flicker when sped up (1.1.69; issue #96 follow-up 4)
+- #96 (still on 1.1.68): shadows still reached the floor below in Fort Condor. FFNx's fade with the height between a
+  model and the walkmesh under it (FFNx.pcf.sh, shadowmap_fade_start_distance / shadowmap_fade_range) is compiled only
+  for `BGFX_SHADER_LANGUAGE_HLSL > 400` (Direct3D 11), so the table that 1.1.68 started reading did nothing on Android.
+  ffnx_edit_android.py builds it for SPIR-V and ESSL 3.1 too (textureGather on tex_4, the shadow map bound without
+  comparison in drawFieldShadow). Mods ship FFNx.field.shadow.* built for PC (the reporter's set converted a mod's
+  .vk copy for GLES): mods.cpp no longer redirects shaders/ffnx.field.shadow.*.
+- Sped up (frame skipping), Renderer::drawToShadowMap still submitted to view 0 on frames that are never shown, so a
+  shown frame's shadow map held the shadow casters of the skipped frames too (the reporter: big shadows flickering at
+  2x-8x in Wonder Square). It now returns on skipped frames, like draw().
+- Checked on the Thor (release build, Fort Condor inn from the public save pack): with the table's fade set to 0, the
+  new shader takes Cloud's own shadow away and the old one does not, on Vulkan and on OpenGL ES (patch brightness 41.7
+  vs 37.4, controls identical); with the normal table the room looks the same as before. The flicker did not show in the
+  inn at 2x on 1.1.68 either (not reproduced; fixed from the code path).
