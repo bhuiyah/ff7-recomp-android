@@ -159,12 +159,17 @@ public class TouchLayoutActivity extends Activity {
             rb.setId(android.view.View.generateViewId());
             rb.setText(gridNames[gi]);
             rb.setTextColor(Color.WHITE);
+            rb.setTextSize(14);
+            rb.setSingleLine(true);   // five options (#99): never squeeze one into a column of letters
             final int cells = gridCells[gi];
             rb.setOnClickListener(v -> { prefs.edit().putInt("touch_grid", cells).apply(); controls.setGrid(cells); });
             gridGroup.addView(rb);
             if (cells == curGrid) rb.setChecked(true);
         }
-        panel.addView(gridGroup);
+        // in a sideways scroller, so a narrow panel scrolls the options instead of wrapping one (#99)
+        android.widget.HorizontalScrollView gridScroll = new android.widget.HorizontalScrollView(this);
+        gridScroll.addView(gridGroup);
+        panel.addView(gridScroll);
         Button shown = new Button(this);
         shown.setText("Buttons shown…");
         shown.setOnClickListener(v -> buttonsShown(this, prefs, () -> controls.setHidden(prefs.getString("touch_hidden", ""))));
