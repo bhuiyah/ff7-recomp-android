@@ -3177,7 +3177,7 @@ public class LauncherActivity extends Activity {
         }
         // a volume: - and + step it, the middle button puts it back to Default
         final int[] at = { FfnxOptions.index(o, prefs.getString(key, null)) };
-        final int full = FfnxOptions.index(o, "100");   // where Default stands
+        final int full = Math.max(1, FfnxOptions.index(o, "100"));   // where Default stands (a volume's 100%, else the first value)
         ViewGroup r = buttonRow();
         final Button mid = small(o.label + ": " + o.names[at[0]], null);
         Runnable store = () -> {

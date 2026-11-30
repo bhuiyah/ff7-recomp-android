@@ -985,3 +985,18 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - Back, B and system back (onBackPressed) return to the page before Settings, with focus on the Settings entry. The left
   ScrollView goes back to the top when the windows swap (the long contents list had left the title cut off); FF8 told.
 - Checked on the Thor (release build): jump to Display, scroll-follow down to Mod cache, Back entry, B, system back.
+
+## 2026-11-30: FFNx's lighting table was never read (1.1.68; issue #96 follow-up 3)
+- #96: with Advanced lighting on, field shadows fell through to the rooms below in stacked fields (Fort Condor's
+  shop and inn: three shadows on the lower floor under Cloud and the two shopkeepers). FFNx reads its lighting table
+  from game/lighting/config.toml (external_lighting_path); its own CMake installs misc/FFNx.lighting.toml there, but
+  our APK left it in the game folder as FFNx.lighting.toml, so the per-field shadow fades/areas (convil_1 and ~45
+  others) and the battle-stage texture exclusions never applied. GameInstall.writeLightingConfig now writes
+  lighting/config.toml from that copy before each start.
+- New Settings > Game options > Shadow detail (ff7r_shadowmap_resolution, kept out of FFNx.toml): the table's
+  shadowmap_resolution, 4096 by default, Medium 2048, Low 1024, for weaker GPUs (the reporter's Mali-G57).
+- Checked on the Thor (release build): lighting/config.toml written, Low vs High visibly blurrier vs sharp shadows
+  (proves FFNx reads the file). Fort Condor itself and the 2x-speed shadow flicker were not reproduced here.
+- Same mismatch remains for FFNx.SFX/music/voice/ambient/time/vibrate tables (upstream: sfx/config.toml,
+  music/vgmstream/config.toml, voice/, ambient/, time/, vibrate/ff8/*.toml, data/FFNx.multibyte.toml). Not changed:
+  each affects audio and needs its own test.

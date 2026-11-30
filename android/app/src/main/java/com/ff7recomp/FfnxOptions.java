@@ -14,6 +14,8 @@ import java.util.Map;
  */
 final class FfnxOptions {
     static final String PREFIX = "ffnx.";
+    /** Not an FFNx.toml key: GameInstall.writeLightingConfig puts it in lighting/config.toml. */
+    static final String SHADOW_KEY = "ff7r_shadowmap_resolution";
 
     static final class Opt {
         final String key, label, help;
@@ -54,6 +56,11 @@ final class FfnxOptions {
                 "Back on the world map (and other known areas) the music resumes instead of starting again", true),
         new Opt("mdef_fix", "Armor counts toward magic defense", "A fix to the original game's formula (FFNx's default)", true),
         new Opt("ff7_field_autosize_text_box", "Text boxes fit their text", "In fields, dialogue boxes are sized to the text", false),
+        // GitHub #96: the shadow map's size (lighting/config.toml's shadowmap_resolution, 4096 by
+        // default): smaller is lighter on the GPU, with softer, blockier shadow edges
+        new Opt(SHADOW_KEY, "Shadow detail",
+                "With Advanced lighting: Medium or Low draws the shadows faster, with blurrier edges",
+                new String[] { "-1", "4096", "2048", "1024" }, new String[] { "Default (High)", "High", "Medium", "Low" }),
         new Opt("enable_bilinear", "Smooth 3D textures", "Bilinear filtering on models' and menus' textures (the original is sharp pixels)", false),
         // GitHub #96: FFNx's advanced lighting without a mod that turns it on (Cosmos Gaia does);
         // once changed it wins over the mods, so it can also be turned off with Gaia enabled

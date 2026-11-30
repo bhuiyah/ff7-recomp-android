@@ -503,7 +503,10 @@ final class GameInstall {
                 if (m.optionsMatch(kv.length > 2 ? kv[2] : null)) toml = set(toml, kv[0], tomlValue(kv[1]));
             }
         }
-        for (java.util.Map.Entry<String, String> o : ffnxOptions.entrySet()) toml = set(toml, o.getKey(), o.getValue());
+        for (java.util.Map.Entry<String, String> o : ffnxOptions.entrySet()) {
+            if (o.getKey().equals(FfnxOptions.SHADOW_KEY)) continue;   // lighting/config.toml's (writeLightingConfig)
+            toml = set(toml, o.getKey(), o.getValue());
+        }
         // Settings > Display > Resolution: a chosen multiple of the original resolution, whatever
         // the mods or Performance would pick (0 = automatic, below)
         if (resolutionScale > 0) {
@@ -518,6 +521,27 @@ final class GameInstall {
         }
         File out = new File(game, "FFNx.toml");
         try (OutputStream o = new FileOutputStream(out)) { o.write(toml.getBytes(StandardCharsets.UTF_8)); }
+        writeLightingConfig();
+    }
+
+    /**
+     * FFNx reads its advanced-lighting table from lighting/config.toml (external_lighting_path),
+     * where its own release installs FFNx.lighting.toml. Ours stayed in the game folder as
+     * FFNx.lighting.toml, so FFNx never read it: no per-field shadow fade (shadows fell through
+     * to the floors below in stacked rooms, GitHub #96) and no battle-stage exclusions. Written
+     * before each start from that copy, with Settings > Game options > Shadow detail.
+     */
+    void writeLightingConfig() throws IOException {
+        File template = new File(game, "FFNx.lighting.toml");
+        if (!template.isFile()) return;
+        String toml = new String(readAll(new java.io.FileInputStream(template)), StandardCharsets.UTF_8);
+        String res = ffnxOptions.get(FfnxOptions.SHADOW_KEY);
+        if (res != null && NUMBER.matcher(res).matches()) toml = set(toml, "shadowmap_resolution", res);
+        File out = new File(game, "lighting/config.toml");
+        byte[] want = toml.getBytes(StandardCharsets.UTF_8);
+        if (out.isFile() && java.util.Arrays.equals(want, readAll(new java.io.FileInputStream(out)))) return;
+        out.getParentFile().mkdirs();
+        try (OutputStream o = new FileOutputStream(out)) { o.write(want); }
     }
 
     /** files/companion.txt for src/ffnx_port/companion_render.cpp: the bottom screen's battle windows. */
