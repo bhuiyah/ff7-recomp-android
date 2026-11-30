@@ -958,3 +958,21 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   battle, with that code loaded (bytes at 0x913FC0) and 0x914B3D = 0, 0x91D0EB is put back to 1 each frame.
 - Reproduced both on the Thor with 1.1.62 and the reporter's ESUI options (save 2 slot 12, a world map battle, Battle+
   on); checked with 1.1.63.
+
+## 2026-11-29: launcher, touch and lighting requests; chibi heads (1.1.64; issues #92, #94-#98)
+- #92 (Cosmos Gaia on OpenGL ES, models invisible): Gaia turns FFNx lighting on; the GLES lighting shader's IBL cube
+  samplers were never bound without IBL maps and stayed on unit 0 next to a sampler2D -> GL_INVALID_OPERATION on every
+  lit draw. ffnx_edit_android.py now binds a 1x1 black cube there.
+- #96: Settings > Game options > Advanced lighting (FFNx enable_lighting) without a mod; once set it wins over mods.
+- #97 (NinoStyle Chibi: heads of Barret / Red XIII / Cait Sith glow white): FFNx 8a1e9afe draws a head's first
+  textured groups unlit at full white as eyes and mouth; in the chibi heads the first textured group is the whole face.
+  A group counts as an eye or mouth only when it is small next to the head (<= 1/4 of its triangles, <= 1/2 of its size).
+- #94: option pictures in Mods > Options (mod.xml Option PreviewFile), a dot beside Mods / Get mods when installed mods
+  have updates, Get mods > Latest (newest first; the date leads each row so it is never cut off) and Updates.
+- #95 / #98: touch left stick, floating sticks with sized areas, buttons moved and sized one by one, snap grid,
+  Vibrate when pressed (System / Always / Off), Hide them after N s; hold-confirm auto-fire follows the button
+  Config > Customize gave OK (ff7_pad_remap, as #34).
+- Checked on the Thor (release build): Chibi models on GLES (Sector 7 slums, Barret and guards lit normally; Cloud's
+  face fine), lighting switch on GLES (models drawn) and Vulkan (lit vs flat), option pictures switch with the choice,
+  Latest dates, update dots, layout editor (sticks, areas, one-by-one, grid), floating stick walking in a field,
+  auto-hide after 3 s, vibration (CLICK effects logged by vibrator_manager). Auto-fire remap checked by reading only.

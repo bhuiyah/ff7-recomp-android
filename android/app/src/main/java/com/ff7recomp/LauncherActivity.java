@@ -1097,10 +1097,11 @@ public class LauncherActivity extends Activity {
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(name);
         StringBuilder b = new StringBuilder();
-        if (!m.author.isEmpty()) b.append(m.author);
+        // Latest: the date first, so a long author or category line never cuts it off
+        if (catLatest && !ModCatalog.dateKey(m).isEmpty()) b.append(ModCatalog.dateKey(m).substring(0, 10));
+        if (!m.author.isEmpty()) b.append(b.length() > 0 ? "  ·  " : "").append(m.author);
         if (showCategory && !m.category.isEmpty()) b.append(b.length() > 0 ? "  ·  " : "").append(m.category);
         if (!m.sizeText().isEmpty()) b.append(b.length() > 0 ? "  ·  " : "").append(m.sizeText());
-        if (catLatest && !ModCatalog.dateKey(m).isEmpty()) b.append(b.length() > 0 ? "  ·  " : "").append(ModCatalog.dateKey(m).substring(0, 10));
         TextView meta = text(b.toString(), 13, DIM);
         meta.setSingleLine(true);
         meta.setEllipsize(android.text.TextUtils.TruncateAt.END);
