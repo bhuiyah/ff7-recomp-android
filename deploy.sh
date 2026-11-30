@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 W=(npx --yes wrangler@4.162.0)
 
 command -v node >/dev/null    || { echo "Node.js is needed first: brew install node   (or https://nodejs.org)"; exit 1; }
+node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=12)?0:1)'   || { echo "Node.js 22.12 or newer is needed (you have $(node -v)): brew install node  (or the LTS installer from https://nodejs.org)"; exit 1; }
 command -v openssl >/dev/null || { echo "openssl is needed (it comes with macOS)"; exit 1; }
 
 echo "== 1/5 Cloudflare sign-in"
