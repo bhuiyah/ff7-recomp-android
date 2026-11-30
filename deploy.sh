@@ -38,7 +38,13 @@ echo "== 3/5 Tables"
 echo "tables ready"
 
 echo "== 4/5 Deploy"
-out="$("${W[@]}" deploy 2>&1 | tee /dev/stderr)"
+out="$("${W[@]}" deploy 2>&1 | tee /dev/stderr || true)"
+if printf '%s' "$out" | grep -q "register a workers.dev subdomain"; then
+  echo
+  echo "A new Cloudflare account needs a workers.dev subdomain first: open the dashboard link above"
+  echo "(Workers > onboarding), pick a name, then run this script again."
+  exit 1
+fi
 url="$(printf '%s\n' "$out" | grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' | head -1)"
 [ -n "$url" ] || { echo "Deployed, but no workers.dev address was printed (see above)."; exit 1; }
 
