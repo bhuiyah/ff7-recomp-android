@@ -72,16 +72,16 @@ public class TouchLayoutActivity extends Activity {
         // stick), and floating sticks: the stick jumps to where the finger lands in its area
         android.widget.CheckBox left = check("Left stick", controls.leftStick());
         panel.addView(left);
-        android.widget.CheckBox floating = check("Floating sticks (the stick goes where your finger lands in its blue area)",
+        android.widget.CheckBox floating = check("Floating sticks (the stick appears where your finger lands in its blue area)",
                 prefs.getBoolean("touch_float", false));
         panel.addView(floating);
         LinearLayout areas = new LinearLayout(this);
         areas.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout leftArea = slider("Left area", 50, 200, prefs.getInt("touch_float_l", 100), v -> {
+        LinearLayout leftArea = slider("Left area", 50, 400, prefs.getInt("touch_float_l", 100), v -> {
             prefs.edit().putInt("touch_float_l", v).apply();
             applyFloating();
         });
-        LinearLayout rightArea = slider("Right area", 50, 200, prefs.getInt("touch_float_r", 100), v -> {
+        LinearLayout rightArea = slider("Right area", 50, 400, prefs.getInt("touch_float_r", 100), v -> {
             prefs.edit().putInt("touch_float_r", v).apply();
             applyFloating();
         });
@@ -150,8 +150,8 @@ public class TouchLayoutActivity extends Activity {
         panel.addView(gridLabel);
         android.widget.RadioGroup gridGroup = new android.widget.RadioGroup(this);
         gridGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
-        String[] gridNames = { "Off", "Fine", "Medium", "Coarse" };
-        int[] gridCells = { 0, 32, 16, 8 };
+        String[] gridNames = { "Off", "Extra fine", "Fine", "Medium", "Coarse" };   // Extra fine: #99
+        int[] gridCells = { 0, 64, 32, 16, 8 };
         int curGrid = prefs.getInt("touch_grid", 0);
         controls.setGrid(curGrid);
         for (int gi = 0; gi < gridNames.length; gi++) {
@@ -159,12 +159,17 @@ public class TouchLayoutActivity extends Activity {
             rb.setId(android.view.View.generateViewId());
             rb.setText(gridNames[gi]);
             rb.setTextColor(Color.WHITE);
+            rb.setTextSize(14);
+            rb.setSingleLine(true);   // five options (#99): never squeeze one into a column of letters
             final int cells = gridCells[gi];
             rb.setOnClickListener(v -> { prefs.edit().putInt("touch_grid", cells).apply(); controls.setGrid(cells); });
             gridGroup.addView(rb);
             if (cells == curGrid) rb.setChecked(true);
         }
-        panel.addView(gridGroup);
+        // in a sideways scroller, so a narrow panel scrolls the options instead of wrapping one (#99)
+        android.widget.HorizontalScrollView gridScroll = new android.widget.HorizontalScrollView(this);
+        gridScroll.addView(gridGroup);
+        panel.addView(gridScroll);
         Button shown = new Button(this);
         shown.setText("Buttons shown…");
         shown.setOnClickListener(v -> buttonsShown(this, prefs, () -> controls.setHidden(prefs.getString("touch_hidden", ""))));
