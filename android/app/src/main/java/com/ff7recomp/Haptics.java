@@ -31,11 +31,13 @@ final class Haptics {
     static int mode() { return mode; }
 
     /** GitHub #99: Settings > On-screen controls > Vibration strength. 0 Light, 1 Medium (the
-     *  2.0.3 pulse), 2 Strong (the reporter's Galaxy A15 felt Medium as half of its own UI's). */
-    static final int LIGHT = 0, MEDIUM = 1, STRONG = 2;
+     *  2.0.3 pulse), 2 Strong (the reporter's Galaxy A15 felt Medium as half of its own UI's),
+     *  3 Firm (2.0.6: between Medium and Strong, asked for on #99; stored as 3 so saved choices
+     *  keep their meaning, shown between them). */
+    static final int LIGHT = 0, MEDIUM = 1, STRONG = 2, FIRM = 3;
     private static volatile int strength = MEDIUM;
     static void setStrength(int s) {
-        int n = s == LIGHT || s == STRONG ? s : MEDIUM;
+        int n = s == LIGHT || s == STRONG || s == FIRM ? s : MEDIUM;
         if (n != strength) { strength = n; click = null; }
     }
 
@@ -71,15 +73,17 @@ final class Haptics {
         int st = strength;
         VibrationEffect e = null;
         if (nativeClick) {
-            // Light = a tick, Medium = a click, Strong = a heavy click (each the motor's own effect)
+            // Light = a tick, Medium = a click, Firm and Strong = a heavy click (each the motor's
+            // own effect; such motors have only these three)
             int effect = st == LIGHT ? VibrationEffect.EFFECT_TICK
-                    : st == STRONG ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK;
+                    : st == STRONG || st == FIRM ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK;
             try { e = VibrationEffect.createPredefined(effect); } catch (RuntimeException ignored) { }
         }
         if (e == null) {
-            // Plain motors: Light 25 ms at about half strength, Medium 35 ms full, Strong 70 ms full
+            // Plain motors: Light 25 ms at about half strength, Medium 35 ms full, Firm 50 ms full,
+            // Strong 70 ms full
             boolean amp = vib.hasAmplitudeControl();
-            int ms = st == LIGHT ? 25 : st == STRONG ? 70 : 35;
+            int ms = st == LIGHT ? 25 : st == STRONG ? 70 : st == FIRM ? 50 : 35;
             int a = !amp ? VibrationEffect.DEFAULT_AMPLITUDE : st == LIGHT ? 140 : 255;
             e = VibrationEffect.createOneShot(ms, a);
         }

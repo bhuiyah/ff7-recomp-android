@@ -1686,32 +1686,66 @@ EDITS = [
     ('../misc/FFNx.pcf.sh',
      '#ifdef FIELD_SHADOW\n#if BGFX_SHADER_LANGUAGE_HLSL > 400\n',
      '#ifdef FIELD_SHADOW\n#if BGFX_SHADER_LANGUAGE_HLSL > 400 || BGFX_SHADER_LANGUAGE_SPIRV || BGFX_SHADER_LANGUAGE_ESSL >= 310\n'),
-    # GitHub #96 (2.0.4): on the reporter's Mali-G57 (Galaxy A15) with OpenGL ES, the fade above
-    # compiles (2.0.3) yet takes every field shadow away, while Vulkan on the same GPU and
-    # OpenGL ES on the Thor's Adreno are fine, and 1.1.68 (no fade) drew them on that phone.
-    # The fade's only OpenGL-ES-specific step is reading the shadow map's depths back with
-    # textureGather. fieldShadowData.w (unused by FFNx) now switches the fade off: FFNx sets it
-    # for ARM GPUs on OpenGL ES, giving them 1.1.68's field shadows (without the fade).
+    # GitHub #96 (2.0.6): the fade above ran inside sampleShadowMap, i.e. for each of the 16
+    # PCF taps: 16 textureGathers and 64 light-to-world transforms per shadowed pixel. It now
+    # runs once per pixel at the PCF centre (fieldShadowFade) and scales the filtered result:
+    # every tap had the same weight sum (2704), so mix(pcf, 1, fade) is the per-tap mix with one
+    # fade. fieldShadowData.w = 1 (FF7_SHADOW_FADE=0) still leaves it out. 2.0.4 had switched it
+    # off on Mali OpenGL ES, but that was not the cause (2.0.5: ESSL versions), and without it
+    # shadows reached the floor below again there.
     ('../misc/FFNx.pcf.sh',
-     '    float shadowDistance = 0.0;\n    vec4 lightDepths = textureGather(tex_4, shadowUv.xy, 0);\n',
-     '    // FF7Recomp (#96): fieldShadowData.w = 1 leaves the fade out (Mali on OpenGL ES)\n'
-     '    if (fieldShadowData.w < 0.5)\n    {\n'
-     '    float shadowDistance = 0.0;\n    vec4 lightDepths = textureGather(tex_4, shadowUv.xy, 0);\n'),
+     '#ifdef FIELD_SHADOW\n#if BGFX_SHADER_LANGUAGE_HLSL > 400 || BGFX_SHADER_LANGUAGE_SPIRV || BGFX_SHADER_LANGUAGE_ESSL >= 310\n'
+     '    // Fade out shadows as the vertical distance between occluder and walkmesh increases\n'
+     '    // This is to prevent shadows being projected to multiple floors\n\n'
+     '    float shadowDistance = 0.0;\n    vec4 lightDepths = textureGather(tex_4, shadowUv.xy, 0);\n'
+     '    for(int i = 0; i < 4; ++i)\n    {\n'
+     '        vec4 shadowPos = vec4(shadowUv.xy, lightDepths[i], 1.0);\n'
+     '        vec4 worldSpaceShadowPos = mul(mul(invViewMatrix, lightInvViewProjTexMatrix), shadowPos);\n'
+     '        worldSpaceShadowPos.xyz /= worldSpaceShadowPos.w;\n\n'
+     '        shadowDistance = max(shadowDistance, worldSpaceShadowPos.z - worldSpacePos.z);\n    }\n\n'
+     '    float shadowFadeStartDistance = fieldShadowData.y;\n'
+     '    float fadeRange = fieldShadowData.z;\n'
+     '    float fadeFactor = max(0.0, min(1.0, (shadowDistance - shadowFadeStartDistance) / fadeRange));\n\n'
+     '    shadowFactor = mix(shadowFactor, 1.0, fadeFactor);\n#endif\n#endif\n\n',
+     '    // FF7Recomp (#96): the per-floor fade is applied once per pixel (fieldShadowFade)\n\n'),
     ('../misc/FFNx.pcf.sh',
-     '    shadowFactor = mix(shadowFactor, 1.0, fadeFactor);\n#endif\n#endif\n',
-     '    shadowFactor = mix(shadowFactor, 1.0, fadeFactor);\n    }\n#endif\n#endif\n'),
+     '// Shadow filtering (OptimizedPCF)\n',
+     '#ifdef FIELD_SHADOW\n#if BGFX_SHADER_LANGUAGE_HLSL > 400 || BGFX_SHADER_LANGUAGE_SPIRV || BGFX_SHADER_LANGUAGE_ESSL >= 310\n'
+     '#define FF7R_FIELD_SHADOW_FADE 1\n'
+     '// Fade out shadows as the vertical distance between occluder and walkmesh increases\n'
+     '// This is to prevent shadows being projected to multiple floors\n'
+     '// FF7Recomp (#96): once per pixel at the PCF centre, not once per PCF tap.\n'
+     '// fieldShadowData.w = 1 leaves it out (FF7_SHADOW_FADE=0).\n'
+     'float fieldShadowFade(vec2 uv, vec3 worldSpacePos)\n{\n'
+     '    if (fieldShadowData.w > 0.5) return 0.0;\n'
+     '    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;\n\n'
+     '    mat4 lightToWorld = mul(invViewMatrix, lightInvViewProjTexMatrix);\n'
+     '    float shadowDistance = 0.0;\n    vec4 lightDepths = textureGather(tex_4, uv, 0);\n'
+     '    for(int i = 0; i < 4; ++i)\n    {\n'
+     '        vec4 worldSpaceShadowPos = mul(lightToWorld, vec4(uv, lightDepths[i], 1.0));\n'
+     '        worldSpaceShadowPos.xyz /= worldSpaceShadowPos.w;\n\n'
+     '        shadowDistance = max(shadowDistance, worldSpaceShadowPos.z - worldSpacePos.z);\n    }\n\n'
+     '    float shadowFadeStartDistance = fieldShadowData.y;\n'
+     '    float fadeRange = fieldShadowData.z;\n'
+     '    return max(0.0, min(1.0, (shadowDistance - shadowFadeStartDistance) / fadeRange));\n}\n'
+     '#endif\n#endif\n\n'
+     '// Shadow filtering (OptimizedPCF)\n'),
+    ('../misc/FFNx.pcf.sh',
+     '    return mix(sum * 1.0 / 2704.0, 1.0, fadeCoeff);\n',
+     '    float pcf = sum * 1.0 / 2704.0;\n'
+     '#ifdef FF7R_FIELD_SHADOW_FADE\n'
+     '    pcf = mix(pcf, 1.0, fieldShadowFade(shadowPos.xy, worldSpacePos));\n'
+     '#endif\n'
+     '    return mix(pcf, 1.0, fadeCoeff);\n'),
     ('renderer.cpp',
      '    setUniform(RendererUniform::FIELD_SHADOW_DATA, lightingState.fieldShadowData);\n',
      '#ifdef FFNX_ANDROID\n'
      '    {\n'
-     '        // FF7Recomp (#96): no per-floor shadow fade on ARM Mali with OpenGL ES (its depth read\n'
-     '        // back took every field shadow away there). FF7_SHADOW_FADE=0/1 in env.txt forces it.\n'
+     '        // FF7Recomp (#96): the per-floor field shadow fade is on everywhere (2.0.6; 2.0.4-2.0.5\n'
+     '        // left it out on Mali OpenGL ES). FF7_SHADOW_FADE=0 in env.txt switches it off.\n'
      '        static const int fadeOff = [] {\n'
      '            const char *e = getenv("FF7_SHADOW_FADE");\n'
-     '            if (e && e[0] == \'0\') return 1;\n'
-     '            if (e && e[0] == \'1\') return 0;\n'
-     '            return bgfx::getRendererType() == bgfx::RendererType::OpenGLES\n'
-     '                && bgfx::getCaps()->vendorId == BGFX_PCI_ID_ARM ? 1 : 0;\n'
+     '            return e && e[0] == \'0\' ? 1 : 0;\n'
      '        }();\n'
      '        static bool logged = false;\n'
      '        if (!logged) { logged = true; ffnx_info("FF7Recomp: field shadow fade %s\\n", fadeOff ? "off" : "on"); }\n'

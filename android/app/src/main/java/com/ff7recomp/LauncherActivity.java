@@ -2032,7 +2032,7 @@ public class LauncherActivity extends Activity {
                         + "Android's touch vibration setting, which many phones have off",
                 new String[] { "System", "Always", "Off" }, new int[] { 0, 1, 2 }, "touch_haptic", 0));
         col.addView(choiceRow("Vibration strength\nHow hard a press vibrates",
-                new String[] { "Light", "Medium", "Strong" }, new int[] { 0, 1, 2 }, "touch_haptic_strength", 1));
+                new String[] { "Light", "Medium", "Firm", "Strong" }, new int[] { 0, 1, 3, 2 }, "touch_haptic_strength", 1));   // Firm = 3 (#99, 2.0.6)
         col.addView(choiceRow("Hide them after\nWith no touch for that long the on-screen controls fade out (for "
                         + "movies or a clean screenshot); touch the screen to bring them back",
                 new String[] { "Never", "3 s", "5 s", "10 s" }, new int[] { 0, 3, 5, 10 }, "touch_autohide", 0));

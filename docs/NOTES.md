@@ -1137,3 +1137,19 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - Checked on the Thor (release build, GLES, FF7_TEST_NO_PCACHE=1 so every program is compiled and linked anew):
   credits, mod text screens, opening movie, Sector 1 station with Cloud's and a guard's field shadows drawn, no
   shader errors in FFNx.log. Mali itself not available here.
+
+## 2026-12-01: 2.0.6 (#96 shadow fade back on Mali GLES and once per pixel; #99 Firm vibration)
+- #96 after 2.0.5: shadows back on the reporter's Mali-G57 with GLES, flicker fixed, but shadows reached the floor below
+  again (2.0.4's fade-off on ARM GLES was still in place) and Advanced lighting cost ~5 FPS in heavy scenes.
+- The fade ran inside sampleShadowMap, i.e. per PCF tap: 16 textureGathers and 64 light-to-world transforms (plus a
+  mat4*mat4 each) per shadowed pixel. It is now fieldShadowFade(), once per pixel at the PCF centre, applied as
+  mix(pcf, 1, fade): all 16 taps' weights sum to 2704, so this equals the per-tap mix with one fade value.
+- The fade is on everywhere again (2.0.4's reason for turning it off on Mali was disproved by 2.0.5). FF7_SHADOW_FADE=0
+  in env.txt still turns it off.
+- Checked on the Thor (release build, Advanced lighting on, Sector 1 station, FF7_TEST_NO_PCACHE=1): GLES with fade
+  start -100000 (forced fade): no field shadows; fade start 0: Cloud's shadow faded (height math works); normal table:
+  shadow drawn; Vulkan with the normal table: shadow drawn. FFNx.log "field shadow fade on", no shader errors.
+- Advanced lighting is OFF in the Thor's normal setup: a shadow test must SET ffnx.enable_lighting true (clear it with an
+  empty value afterwards). Without it the screenshots are identical whatever the lighting table says.
+- #99: Settings > On-screen controls > Vibration strength gets Firm between Medium and Strong (stored as 3, so saved
+  0/1/2 keep their meaning): 50 ms at full strength on plain motors; HEAVY_CLICK on motors with native click effects.
