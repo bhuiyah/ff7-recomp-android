@@ -2420,14 +2420,9 @@ public class LauncherActivity extends Activity {
         if (!have) col.addView(text("FF7Recomp does not include it: it uses Lossless.dll (7 MB) from your own copy, "
                 + "downloaded from your Steam account or chosen here.", 14, DIM));
         if (steam().signedIn()) col.addView(button(have ? "Get Lossless.dll from Steam again" : "Get Lossless.dll from your Steam", v -> background(() -> {
-            File tmp = new File(FrameGen.dir(install.files), "steam");
-            GameBuild.deleteTree(tmp);
-            try {
-                String err = new SteamFiles(steam()).downloadLossless(tmp, this::progress, new java.util.concurrent.atomic.AtomicBoolean());
-                if (err == null) try (java.io.InputStream in = new java.io.FileInputStream(new File(tmp, "Lossless.dll"))) { err = FrameGen.install(in, install.files); }
-                if (err != null) return "Not added: " + err;
-                return frameGenAdded();
-            } finally { GameBuild.deleteTree(tmp); }
+            String err = FrameGen.fromSteam(steam(), install.files, this::progress, FrameGen.BRANCHES);
+            if (err != null) return "Not added: " + err;
+            return frameGenAdded();
         })));
         else col.addView(button("Sign in to Steam to get Lossless.dll…", v -> steamSignIn()));
         col.addView(small("Choose a Lossless.dll on this device…", v -> pick(PICK_LOSSLESS)));

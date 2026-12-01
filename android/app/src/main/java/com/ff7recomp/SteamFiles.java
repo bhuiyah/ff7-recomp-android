@@ -127,6 +127,9 @@ final class SteamFiles {
     /** Lossless Scaling's Lossless.dll alone (FrameGen), from the account that owns it. */
     String downloadLossless(File dir, Progress p, AtomicBoolean cancel) throws Exception { return download(dir, p, cancel, true); }
 
+    /** Lossless Scaling's branch to download from (FrameGen.fromSteam); the game's files always come from public. */
+    String losslessBranch = "public";
+
     private String download(File game, Progress p, AtomicBoolean cancel, boolean lossless) throws Exception {
         p.update("Connecting to Steam");
         try (SteamLink.Session s = link.open()) {
@@ -145,20 +148,26 @@ final class SteamFiles {
             Map<Integer, byte[]> keys = new HashMap<>();
             Map<String, Want> wants = new LinkedHashMap<>();
             Map<Want, Integer> depotOf = new HashMap<>();
-            try (in.dragonbra.javasteam.steam.cdn.Client cdn = new in.dragonbra.javasteam.steam.cdn.Client(s.client)) {
+            // Not closed: Client.close() shuts down the web client of SteamLink.Session.CONFIG, which
+            // every Steam connection shares since 2.0.8, and the next download in this run then failed
+            // ("executor rejected"; found by FF8Recomp). What it holds is let go with it.
+            {
+                final in.dragonbra.javasteam.steam.cdn.Client cdn = new in.dragonbra.javasteam.steam.cdn.Client(s.client);
                 for (KeyValue d : depots.getChildren()) {
                     int id;
                     try { id = Integer.parseInt(d.getName()); } catch (NumberFormatException e) { continue; }
                     String os = d.get("config").get("oslist").getValue(), lang = d.get("config").get("language").getValue();
                     if (os != null && !os.contains("windows")) continue;
                     if (lang != null && !lang.isEmpty() && !lang.equals("english")) continue;
-                    KeyValue pub = d.get("manifests").get("public");
+                    if ("steamchina".equals(d.get("config").get("realm").getValue())) continue;   // Lossless Scaling's copy for Steam China
+                    final String br = lossless ? losslessBranch : "public";
+                    KeyValue pub = d.get("manifests").get(br);
                     String gid = pub.get("gid").getValue() != null ? pub.get("gid").getValue() : pub.getValue();
                     if (gid == null) continue;                              // shared redistributables
                     long manifestId = Long.parseUnsignedLong(gid);
                     DepotKeyCallback k = apps.getDepotDecryptionKey(id, app).toFuture().get(30, TimeUnit.SECONDS);
                     if (k.getResult() != EResult.OK) { Log.w(TAG, "depot " + id + " key: " + k.getResult()); continue; }
-                    long code = FutureKt.asCompletableFuture(content.getManifestRequestCode(id, app, manifestId, "public", null, GlobalScope.INSTANCE))
+                    long code = FutureKt.asCompletableFuture(content.getManifestRequestCode(id, app, manifestId, br, null, GlobalScope.INSTANCE))
                             .get(30, TimeUnit.SECONDS);
                     DepotManifest m = null;
                     Exception last = null;
@@ -171,8 +180,7 @@ final class SteamFiles {
                     keys.put(id, k.getDepotKey());
                     for (FileData f : m.getFiles()) {
                         if (f.getFlags().contains(EDepotFileFlag.Directory)) continue;
-                        String to = !lossless ? target(f.getFileName())
-                                : f.getFileName().replace('\\', '/').toLowerCase(Locale.ROOT).matches("(.*/)?lossless\\.dll") ? "Lossless.dll" : null;
+                        String to = !lossless ? target(f.getFileName()) : FrameGen.depotTarget(f.getFileName());
                         if (to == null || wants.containsKey(to.toLowerCase(Locale.ROOT))) continue;
                         Want w = new Want();
                         w.f = f;
@@ -181,7 +189,7 @@ final class SteamFiles {
                         depotOf.put(w, id);
                     }
                 }
-                if (lossless && wants.isEmpty()) throw new IOException("Steam's copy of Lossless Scaling has no Lossless.dll");
+                if (lossless && !wants.containsKey("lossless.dll")) throw new IOException("Steam's copy of Lossless Scaling (" + losslessBranch + ") has no Lossless.dll");
                 if (!lossless && !wants.containsKey("ff7_en.exe")) throw new IOException("Steam's copy of the game has no ff7/resources/ff7_1.02/ff7_en");
 
                 // what is already here and intact stays

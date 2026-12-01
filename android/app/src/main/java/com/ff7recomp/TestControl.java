@@ -131,14 +131,18 @@ public class TestControl extends BroadcastReceiver {
                 break;
             }
             case "STEAM_DOWNLOAD": {
-                // --es dir ABS: the game's files from Steam into that folder (not the game's own), in the background
+                // --es dir ABS [--es edition lossless [--es branches public,lsfg-vk]] (lossless: into dir/framegen, as FrameGen.fromSteam): the game's (or Lossless Scaling's) files from Steam into that folder (not the game's own), in the background
                 String dir = intent.getStringExtra("dir");
                 if (dir == null || dir.isEmpty()) throw new IllegalArgumentException("dir is required");
                 SteamLink link = new SteamLink(ctx);
                 new Thread(() -> {
                     long t0 = System.currentTimeMillis();
                     try {
-                        String r = new SteamFiles(link).downloadGame(new java.io.File(dir),
+                        String br = intent.getStringExtra("branches");
+                        String r = "lossless".equals(intent.getStringExtra("edition"))
+                                ? FrameGen.fromSteam(link, new java.io.File(dir), w -> android.util.Log.i("FF7SteamFiles", "progress: " + w),
+                                        br != null ? br.split(",") : FrameGen.BRANCHES)
+                                : new SteamFiles(link).downloadGame(new java.io.File(dir),
                                 w -> android.util.Log.i("FF7SteamFiles", "progress: " + w), new java.util.concurrent.atomic.AtomicBoolean());
                         android.util.Log.i("FF7SteamFiles", "test download done in " + (System.currentTimeMillis() - t0) / 1000 + " s: " + (r == null ? "ok" : r));
                     } catch (Throwable e) { android.util.Log.e("FF7SteamFiles", "test download failed", e); }

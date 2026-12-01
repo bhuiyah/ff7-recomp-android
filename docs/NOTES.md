@@ -1178,3 +1178,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - **ff7_savestate.c MAX_HOOKS 8 -> 16**: 9 hooks were registered, so the last one was silently dropped.
 - Not an issue on FF7: FF8 saw every turn choose Attack after loading a mid-battle state. FF7 waited for input
   (35 s idle on Cloud's turn, 30 s on Barret's) after both a same-run load and a fresh-start resume.
+
+## 2026-12-01 Lossless.dll without the Vulkan shaders; second Steam download (2.0.10; from FF8 0.4.6, FF8 #26)
+- FF8 found Lossless Scaling's beta branch (and its Steam China depot 993092) ships a 5.4 MB Lossless.dll with no
+  SPIR-V: the shaders moved to lsfg-vk.dll (RCDATA 1-98, for lsfg-vk 2, not usable by this engine). Public and the
+  "lsfg-vk" branch still have the old 7,521,280-byte Lossless.dll.
+- Ported: FrameGen.fromSteam tries public, lsfg-vk, legacy_3.1 (SteamFiles.losslessBranch) and keeps the first
+  Lossless.dll with the shaders; steamchina depots are skipped; FrameGen.check names a picked lsfg-vk.dll and, for a
+  shaderless Lossless.dll, points at this button or Steam's Betas > lsfg-vk.
+- Also: since 2.0.8 every Steam connection shares SteamLink.Session.CONFIG, and SteamFiles closed its cdn.Client,
+  whose close() shuts down that configuration's OkHttp dispatcher; the next Steam download in the same run failed
+  ("executor rejected"). The cdn.Client is no longer closed.
+- Tested on the Thor (one process, pid unchanged): TestControl STEAM_DOWNLOAD edition lossless branches beta,lsfg-vk:
+  beta refused with the new message, lsfg-vk added; then the default order: public added (SHA-256 626b196d...f0eb,
+  7,521,280 bytes, same as lsfg-vk's); then the launcher's "Get Lossless.dll from your Steam": added, frame
+  generation on. User setup restored afterwards (frame generation off, no Lossless.dll). Not tested: picking a file.
