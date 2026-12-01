@@ -1153,3 +1153,28 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   empty value afterwards). Without it the screenshots are identical whatever the lighting table says.
 - #99: Settings > On-screen controls > Vibration strength gets Firm between Medium and Strong (stored as 3, so saved
   0/1/2 keep their meaning): 50 ms at full strength on plain motors; HEAVY_CLICK on motors with native click effects.
+## 2026-12-01 (2.0.7: touch battle menu fixes; battle save states resumed after a fresh start)
+From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
+- **The last press of a tap** (OK, or Cancel for Back) used to end the tap; when the game ignored it (an attack
+  playing, the battle paused) the tap did nothing. battle_menu.cpp now looks at the window 20 frames later:
+  unchanged window and turn = pressed again, up to 12 times (~4 s). A tap also ends when another member's turn
+  comes up, so a retry can never act for the next character. Checked: ~55 ordinary taps never needed a retry (no
+  double presses); battle paused + Limit tapped: 6 retries, and after unpausing the Limit list opened once.
+- **A command tapped while the cursor was on Change row or Defend** did nothing (G_CMD wanted window 1); it now
+  presses Right / Left back into the commands first.
+- **Choosing a target** assumed Up/Down along a side and Right to the other side. A back attack mirrors that (Right
+  moves between the party, Left reaches the enemies), and the enemies' Up/Down order follows where they stand, not
+  their index. Target steering now assumes nothing: a direction is kept while it moves the hand; when it does
+  nothing twice or only bounces the hand back, the next one is tried (Down, Up, Right, Left), up to ~60 presses.
+  Checked: back attack (Attack and Braver on the Sweeper, Big Shot on the second Grunt), a front battle with the
+  enemies attacking (Attack on the Sweeper), Potion on Barret.
+- **Save states resumed in another run** (FF8 0.4.3): FFNx's native functions handed to the game get win32hle VAs in
+  first-use order, and game memory keeps them; a state resumed after a fresh start could call another function.
+  Ported FF8's fix: patches/pcrecomp/0022 (win32hle_register_at, fixed range 0x7F800000-0x80000000),
+  src/ffnx_port/shim_ids.cpp (VA = FNV of the pool signature + the function's .symtab name; a state lists them and a
+  load places any missing), guest_abi.h's pools hand out that VA. ff7_overrides' `target >= SHIM_LO` covers the new
+  range. Checked: battle state saved in run A, force-stop, resumed in run B: "[shims] state: 285 functions, 0 placed
+  now, 0 missing"; Attack, Braver, Big Shot and Potion by touch. States made before 2.0.7 keep the old numbers.
+- **ff7_savestate.c MAX_HOOKS 8 -> 16**: 9 hooks were registered, so the last one was silently dropped.
+- Not an issue on FF7: FF8 saw every turn choose Attack after loading a mid-battle state. FF7 waited for input
+  (35 s idle on Cloud's turn, 30 s on Barret's) after both a same-run load and a fresh-start resume.
