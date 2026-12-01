@@ -11,7 +11,7 @@ Built for the AYN Thor (dual screen), and meant to run on other Android handheld
 > nothing derived from the game is ever published here.
 > Not affiliated with or endorsed by Square Enix. FINAL FANTASY is a trademark of Square Enix.
 
-![FF7Recomp on the AYN Thor: Cosmo Canyon at 118 FPS on the top screen; the party, location, playtime and a touch deck on the bottom screen](docs/images/dual-screen-field.jpg)
+![FF7Recomp on the AYN Thor: Cosmo Canyon on the top screen; the party, items, location, playtime and the touch deck on the bottom screen](docs/images/dual-screen-field.jpg)
 
 ## Made with AI
 
