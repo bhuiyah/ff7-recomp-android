@@ -1090,3 +1090,17 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - The turn strip now shows the other members' HP too (the top screen's HP window may be gone).
 - Checked on the Thor (release-signed): a battle with the top screen clean (the Item list too) while the bottom screen
   worked; the Materia tab brought the windows back at once; the three choices store true/true, true/false, false/false.
+
+## 2026-12-01: 2.0.3 (#96 OpenGL ES shadows on Mali, #99 vibration, #100 Steam sign-in)
+- #96: since 1.1.69 the field shadow shader uses textureGather (the per-floor fade). bgfx's GL renderer writes
+  `#version 300 es` unless a shader uses images/compute, and textureGather is ESSL 3.10. Adreno compiled it anyway;
+  Mali (reporter's Galaxy A15, FFNx.log: "No matching function for call to 'textureGather'") refused, so no field
+  shadows at all on OpenGL ES. patches/bgfx/0009 asks for 3.10 when the code has textureGather. Checked on the Thor
+  (GLES, Advanced lighting, Sector 1 platform): shadows drawn, no shader errors.
+- #99: VibrationEffect.EFFECT_CLICK on vibrators without a native click (plain motors, the A15) falls back to a ~10 ms
+  pulse that one press can't be felt through. Haptics uses the click only when areAllEffectsSupported says YES, else
+  a 35 ms pulse at full amplitude.
+- #100: blank sign-in panel then "disconnected from Steam". Each Session built its own SteamConfiguration, so the
+  server JavaSteam marked bad on a drop was forgotten and the retry (the player trying again) went to the same CM.
+  One shared CONFIG now, and connecting / starting the QR session tries up to 3 servers. Checked on the PC with
+  JavaSteam 1.8.0: fresh configs pick the same server 3 times after marking it bad; the shared one moves on.

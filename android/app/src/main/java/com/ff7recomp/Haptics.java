@@ -42,6 +42,32 @@ final class Haptics {
         return vibrator;
     }
 
+    private static VibrationEffect click;
+
+    /**
+     * GitHub #99 (Galaxy A15): EFFECT_CLICK is only a crisp click on vibrators that play it
+     * natively (the Thor's, Pixels'). Elsewhere Android falls back to a pulse of about 10 ms,
+     * too short for a plain motor to spin up: one press was not felt, only several overlapping
+     * presses. Those vibrators get a 35 ms pulse at full strength instead.
+     */
+    private static VibrationEffect clickFor(Vibrator vib) {
+        if (click != null) return click;
+        boolean nativeClick = false;
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                nativeClick = vib.areAllEffectsSupported(VibrationEffect.EFFECT_CLICK)
+                        == Vibrator.VIBRATION_EFFECT_SUPPORT_YES;
+            } catch (RuntimeException ignored) { }
+        }
+        VibrationEffect e = null;
+        if (nativeClick) {
+            try { e = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK); } catch (RuntimeException ignored) { }
+        }
+        if (e == null)
+            e = VibrationEffect.createOneShot(35, vib.hasAmplitudeControl() ? 255 : VibrationEffect.DEFAULT_AMPLITUDE);
+        return click = e;
+    }
+
     /** A press on v; constant: the HapticFeedbackConstants value for the system setting's way. */
     static void tap(View v, int constant) {
         if (v == null) return;
@@ -57,16 +83,14 @@ final class Haptics {
         }
         Vibrator vib = vibrator(app);
         if (vib == null) { v.performHapticFeedback(constant); return; }
-        VibrationEffect click;
-        try { click = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK); }
-        catch (RuntimeException e) { click = VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE); }
+        VibrationEffect click = clickFor(vib);
         try {
             if (Build.VERSION.SDK_INT >= 33)
                 vib.vibrate(click, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_PHYSICAL_EMULATION));
             else
                 vib.vibrate(click);
         } catch (RuntimeException e) {
-            try { vib.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE)); } catch (RuntimeException ignored) { }
+            try { vib.vibrate(VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE)); } catch (RuntimeException ignored) { }
         }
     }
 }
