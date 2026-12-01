@@ -3,3 +3,5 @@
 # check them out with CRLF (the bgfx patches then fail to apply on a fresh clone).
 *.patch text eol=lf
 *.sh    text eol=lf
+# 0002 patches FFNx files with CRLF (and mixed) endings: keep its bytes exactly.
+patches/ffnx/0002-field-eye-lighting-4ff9444.patch -text
