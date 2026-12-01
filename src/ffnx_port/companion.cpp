@@ -24,6 +24,8 @@
 
 extern "C" void ff7_ss_location(char *out, unsigned n, uint32_t *play_seconds);   // savestate_ffnx.cpp
 std::string ffnx_companion_layout_json();                                          // companion_render.cpp
+std::string ff7_bm_json();                                                         // battle_menu.cpp
+extern "C" void ff7_bm_tick();
 
 namespace {
 
@@ -426,7 +428,9 @@ std::string build_snapshot() {
             first = false;
         }
     }
-    j += "],\"layout\":";
+    j += "],";
+    j += ff7_bm_json();                  // the touch battle menu (battle_menu.cpp)
+    j += "\"layout\":";
     j += ffnx_companion_layout_json();
     j += "}";
     return j;
@@ -437,6 +441,7 @@ std::string build_snapshot() {
 // 5 battle enhancement on/off, 6 slow motion off/0.5x/0.25x (boosters.cpp).
 extern "C" void ff7_companion_frame() {
     ff7_companion_battle_tick();
+    ff7_bm_tick();
     ff7_boosters_frame();
     ff7_achievements_frame();
     int cmd = g_command.exchange(0);

@@ -1048,3 +1048,34 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   - 260 (Shinra Building): the strip appears and the list opens by itself; a tap closes it and shows the items view;
   - 1620 (Northern Crater): works the same;
   - the save's real moment (Mako Reactor 1) shows no strip.
+
+## 2026-11-30: 2.0.1, the touch battle menu (all ports), Battle+ revives, 120 FPS on a 60 Hz screen
+- Touch battle menu (src/ffnx_port/battle_menu.cpp, CompanionView "bm"; Settings > Screen > Touch battle menu, on by
+  default). In battle the Auto tab is the game's own battle menu drawn for touch: an enemy strip (HP, weakness chips; a
+  tap opens what Sense would tell), whose turn it is with portraits and ATB, the commands as big buttons (the first one
+  across the top; Limit there, flashing, when the game puts it there), lists in two columns, and targets with Weak x2 /
+  Half / Immune / Absorbs for the chosen spell's element. A tap never acts on its own: the game thread presses the D-pad
+  one step at a time toward it, measuring the game's cursor after each step, then OK. The game's cursor (pad or touch)
+  is drawn as the gold outline and hand.
+- The menu, found in sub_006DB0EE (the battle menu frame function) and its window handlers (table 0x91E6B8; windows are
+  0xDC2068[i], handler i runs while it is 2):
+  - 0x91EF9C s16 the open window: -1 none, 0 choosing a target (the targeting update 0x6E6291 runs only then), 1 commands,
+    2 Change, 3 Defend, 4 E.Skill, 5 Item, 6 Magic, 7 Summon, 0x18 Limit; 0xDC3C7C the slot choosing.
+  - 0xDBA498 + 0x440 * slot: +0x1B the Limit gauge as drawn, +0x4C 16 commands x 6 bytes (column c row r at c*4+r), +0xAC
+    Limits (attack - 0x80, 0x7F ends), +0x108 spells, +0x2C8 summons (attack - 0x38), +0x348 E.Skills (attack - 0x48),
+    8 bytes each (index, MP cost, ...; 0xFF empty).
+  - 0xDC20A0 + 0x700 * slot: cursor blocks of 0x38 (commands +0, Item +0x38, Magic +0x70, Summon +0xA8, E.Skill +0xE0,
+    Limit +0x118): +0 column, +4 row, +8 columns, +0x14 first row shown.
+  - 0x9AC354: 320 battle items x 6 (id, count, target flags, restrictions: bit 1 = not in battle).
+  - Targets: 0xDC3C9C the actor under the hand, 0xDC3C90 the mode, 0xDC3C60 who can be chosen. The hand moves by where
+    actors stand: Up/Down within a side (stopping at the ends), Right to the other side; presses during an enemy's attack
+    are dropped, so the steering retries once and then turns round.
+  - Names: kernel2 section 8 (commands) and 9 (attacks; Limits at 0x80+), elements from kernel section 2 (+0x18).
+- Battle+ revives: pressed after a KO, it filled HP but left Death (status bit 0) set, so the member lay there with full HP
+  (the user's report). It now clears the bit too; checked on the Thor: Cloud got up with full HP and his ATB filled.
+- 120 FPS on a screen held at 60 Hz (Android's refresh-rate setting at 60, or power saving) ran the game at half speed
+  ("slow motion", the user on the Thor, whose screen was set to 60 Hz: peak_refresh_rate 60). Play now starts at 60 FPS
+  then and says why (LauncherActivity.playFps). The released 2.0.0 ran the same battle at 60 FPS too: not new.
+- Checked on the Thor (release-signed test builds, Mako Reactor 1 from save 1): Attack, Item > Potion > Cloud, Magic >
+  Thunder > Sweeper (Weak x2 shown), Limit > Braver > Sweeper (136 damage), Defend, enemy details, Back; the cursor follows
+  the pad; a Limit filling shows LIMIT!, the flashing bar and portrait frame, and Limit in Attack's place.

@@ -424,6 +424,15 @@ Java_com_ff7recomp_CompanionView_nativeBattleBack(JNIEnv *, jclass) {
     if (ff7_companion_battle_back) ff7_companion_battle_back();
 }
 
+// the touch battle menu (src/ffnx_port/battle_menu.cpp): steer the game's cursor to a tapped
+// command (1), Change (2), Defend (3), list entry (4), target (5), or Back (6)
+extern "C" void ff7_bm_tap(int kind, int a, int b) __attribute__((weak));
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ff7recomp_CompanionView_nativeBattleMenu(JNIEnv *, jclass, jint kind, jint a, jint b) {
+    if (ff7_bm_tap) ff7_bm_tap(kind, a, b);
+}
+
 // the game's pictures as the mods replace them (src/ffnx_port/companion_render.cpp, #79)
 extern "C" int ff7_companion_art_path(const char *name, char *out, unsigned n) __attribute__((weak));
 extern "C" bool ff7_companion_art_pixels(const char *path, std::vector<int> &out, int *w, int *h) __attribute__((weak));

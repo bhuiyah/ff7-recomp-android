@@ -272,7 +272,7 @@ public class CompanionView extends View {
             String gs = GuideInstaller.status;
             if (gs != null && System.currentTimeMillis() < GuideInstaller.statusUntil) { flash = gs; flashUntil = GuideInstaller.statusUntil; }
             invalidate();
-            handler.postDelayed(this, 100);
+            handler.postDelayed(this, battleNow ? 50 : 100);
         }
     };
 
@@ -401,6 +401,7 @@ public class CompanionView extends View {
     @Override
     protected void onDraw(Canvas c) {
         drawPanels(c);
+        if (bmShown) postInvalidateDelayed(33);    // the hand's bob, the Limit flash (30 fps is plenty)
         // the cinematic dim, over the panels and the game's battle windows below
         if (dim > 0.001f) {
             fill.setShader(null);
@@ -416,6 +417,7 @@ public class CompanionView extends View {
     private void drawPanels(Canvas c) {
         final float W = getWidth(), H = getHeight(), u = u(), pad = 14 * u;
         fill.setShader(null);
+        bmShown = false;
         if (state.optInt("ready") != 1) {
             fill.setColor(Color.BLACK);
             c.drawRect(0, 0, W, H, fill);      // blank until a game is under way (companion.cpp)
@@ -445,6 +447,11 @@ public class CompanionView extends View {
             drawTabs(c, pad, tabT, W - pad, tabT + tabH, u);
             float bodyT = tabT + tabH + 12 * u, bodyB = deckT - (deck ? 12 * u : pad);
             int view = resolveView(mode);
+            JSONObject bm = battle && battleMenuOn && tab == 0 ? state.optJSONObject("bm") : null;
+            if (bm != null) {
+                drawBattleMenu(c, new RectF(pad, bodyT, W - pad, bodyB), u, bm);
+            } else {
+            bmEnemy = -1;
             boolean party = !wide;
             float panelL = pad, panelT = bodyT;
             if (party && nar) {              // the party across the top, the details below
@@ -509,6 +516,7 @@ public class CompanionView extends View {
                 fill.setColor(0x60FFFFFF);
                 r.set(panelBox.right - 12 * u, ty, panelBox.right - 7 * u, ty + th);
                 c.drawRoundRect(r, 3 * u, 3 * u, fill);
+            }
             }
         }
         drawDeck(c, W, u, pad, deckT, deckH, battle);
@@ -1211,6 +1219,529 @@ public class CompanionView extends View {
         }
     }
 
+    // ---- the touch battle menu (battle_menu.cpp "bm") -----------------------------------------
+    // In battle the Auto tab is the game's battle menu drawn for touch: the enemies across the
+    // top (tap one for what Sense would tell), whose turn it is with the party's portraits and
+    // ATB, then the commands as big buttons. A tap steers the game's own cursor there and
+    // presses OK (native code, one D-pad step at a time); the game's cursor, moved by either,
+    // is drawn as the gold outline and the hand.
+
+    private static native void nativeBattleMenu(int kind, int a, int b);
+    private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6,
+            BM_ENEMY = 100, BM_ENEMY_BACK = 101;
+    private static final String[] ELEMENTS = { "Fire", "Ice", "Lightning", "Earth", "Poison", "Gravity", "Water", "Wind",
+                                               "Holy", "Restorative", "Cut", "Hit", "Punch", "Shoot", "Shout", "Hidden" };
+    private boolean battleMenuOn = true;
+    void setBattleMenu(boolean on) { battleMenuOn = on; }
+
+    private static final class Hit {
+        final RectF box; final int kind, a, b;
+        Hit(RectF box, int kind, int a, int b) { this.box = box; this.kind = kind; this.a = a; this.b = b; }
+    }
+    private final List<Hit> bmHits = new ArrayList<>();
+    private final RectF bmArea = new RectF(), bmListBox = new RectF();
+    private boolean bmShown;                 // drawn this frame
+    private int bmEnemy = -1;                // the enemy whose details are open (its slot), or -1
+    private float bmScroll, bmScrollMax;     // the open list's scroll (pixels)
+    private int bmScrollFor = -99;           // the window it belongs to
+    private int bmLastCursor = -1;           // the list cursor last drawn (scroll follows it)
+    private String bmPicked = "";            // the list entry the cursor was on (shown while targeting)
+    private int bmPickedElem;
+    private boolean bmDragging, bmDragMoved;
+    private float bmDragY0, bmScroll0;
+    private Hit bmPressed;
+
+    private static int cmdColor(int id) {
+        switch (id) {
+        case 1: case 0x18: case 0x19: case 0x1a: case 0x1b: return 0xFFC8322F;   // Attack, Cloud's 2x-Cut etc.
+        case 2: case 0x15: return 0xFF2759C4;                                       // Magic, W-Magic
+        case 3: case 0x16: return 0xFF6C45C2;                                       // Summon, W-Summon
+        case 4: case 0x17: return 0xFFC7841B;                                       // Item, W-Item
+        case 0xd: return 0xFF1F7FA8;                                                // E.Skill
+        case 5: case 0x11: return 0xFF2E7D5B;                                       // Steal, Mug
+        case 6: return 0xFF3A6FB0;                                                  // Sense
+        default: return 0xFF4A5578;
+        }
+    }
+
+    /** A hue-cycling colour (the game's Limit flash), at this moment. */
+    private static int flashColor(float speed, float sat, float val) {
+        float h = (android.os.SystemClock.uptimeMillis() * speed / 1000f * 360f) % 360f;
+        return Color.HSVToColor(new float[] { h, sat, val });
+    }
+
+    private void bmButton(Canvas c, RectF b, int color, boolean flash, String label, float size, float u, boolean lit) {
+        fill.setShader(null);
+        fill.setColor(flash ? flashColor(0.8f, 0.65f, 0.85f) : color);
+        float rad = Math.min(b.height(), b.width()) * 0.22f;
+        c.drawRoundRect(b, rad, rad, fill);
+        stroke.setColor(flash ? 0xFFFFFFFF : 0x90FFFFFF);
+        stroke.setStrokeWidth((flash ? 5 : 3) * u);
+        c.drawRoundRect(b, rad, rad, stroke);
+        fitLabel(c, label, b.centerX(), b.centerY() + size * 0.36f, size, b.width() - 24 * u, WHITE, Paint.Align.CENTER);
+        if (lit) bmCursor(c, b, u);
+    }
+
+    /** The game's cursor: a gold outline and the hand, bobbing at the left. */
+    private void bmCursor(Canvas c, RectF b, float u) {
+        stroke.setColor(0xFFFFD24A);
+        stroke.setStrokeWidth(6 * u);
+        float rad = Math.min(b.height(), b.width()) * 0.22f;
+        r.set(b.left - 5 * u, b.top - 5 * u, b.right + 5 * u, b.bottom + 5 * u);
+        c.drawRoundRect(r, rad + 5 * u, rad + 5 * u, stroke);
+        float bob = (float) Math.sin(android.os.SystemClock.uptimeMillis() / 160.0) * 5 * u;
+        emoji.setTextSize(44 * u);
+        emoji.setColor(WHITE);
+        c.drawText("👉", b.left - 6 * u + bob, b.centerY() + 16 * u, emoji);
+    }
+
+    private android.graphics.Bitmap face(int id) {
+        android.graphics.Bitmap[] faces = portraits, modded = gameFaces;
+        if (modded != null && id >= 0 && id < modded.length && modded[id] != null) return modded[id];
+        return faces != null && id >= 0 && id < faces.length ? faces[id] : null;
+    }
+
+    /** A party member's portrait in a frame; the frame flashes when their Limit is ready. */
+    private void bmFace(Canvas c, JSONObject m, RectF b, float u) {
+        int id = m.optInt("id");
+        android.graphics.Bitmap f = face(id);
+        fill.setShader(null);
+        c.save();
+        android.graphics.Path clip = new android.graphics.Path();
+        clip.addRoundRect(b, 8 * u, 8 * u, android.graphics.Path.Direction.CW);
+        c.clipPath(clip);
+        fill.setColor(f != null ? 0xFF101830 : PORTRAIT[Math.max(0, Math.min(8, id))]);
+        c.drawRect(b, fill);
+        if (f != null) {
+            float s = Math.max(b.width() / f.getWidth(), b.height() / f.getHeight());
+            float w = f.getWidth() * s, h = f.getHeight() * s;
+            r.set(b.centerX() - w / 2, b.top, b.centerX() + w / 2, b.top + h);
+            c.drawBitmap(f, null, r, mapPaint);
+        } else {
+            String n = m.optString("name");
+            label(c, n.isEmpty() ? "?" : n.substring(0, 1), b.centerX(), b.centerY() + b.height() * 0.2f, b.height() * 0.58f, WHITE, Paint.Align.CENTER);
+        }
+        c.restore();
+        boolean ready = m.optInt("limit") >= 255;
+        stroke.setColor(ready ? flashColor(1.2f, 0.7f, 1f) : 0xFFDCDCF0);
+        stroke.setStrokeWidth((ready ? 5 : 3) * u);
+        c.drawRoundRect(b, 8 * u, 8 * u, stroke);
+    }
+
+    private JSONObject partyAt(int slot) {
+        JSONArray p = state.optJSONArray("party");
+        return p != null && slot >= 0 && slot < p.length() ? p.optJSONObject(slot) : null;
+    }
+
+    private JSONObject enemyAt(int actor) {
+        JSONArray en = state.optJSONArray("enemies");
+        for (int i = 0; en != null && i < en.length(); i++) {
+            JSONObject e = en.optJSONObject(i);
+            if (e != null && e.optInt("slot") + 3 == actor) return e;
+        }
+        return null;
+    }
+
+    private static List<String> elementNames(int mask) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < 9; i++) if ((mask & (1 << i)) != 0) out.add(ELEMENTS[i]);
+        return out;
+    }
+
+    /** What an element mask does to an enemy: "Absorbs", "Immune", "Weak ×2", "Half", or null. */
+    private static String elementEffect(JSONObject e, int mask) {
+        if (e == null || mask == 0) return null;
+        List<String> el = elementNames(mask);
+        if (el.isEmpty()) return null;
+        for (String s : el) if (strings(e.optJSONArray("absorb")).contains(s)) return "Absorbs";
+        for (String s : el) if (strings(e.optJSONArray("void")).contains(s)) return "Immune";
+        for (String s : el) if (strings(e.optJSONArray("weak")).contains(s)) return "Weak ×2";
+        for (String s : el) if (strings(e.optJSONArray("half")).contains(s)) return "Half";
+        return null;
+    }
+
+    private float chip(Canvas c, String s, float right, float cy, float u, int bg, int fg) {
+        float size = 22 * u, w = measure(s, size) + 18 * u;
+        r.set(right - w, cy - 16 * u, right, cy + 16 * u);
+        fill.setShader(null);
+        fill.setColor(bg);
+        c.drawRoundRect(r, 8 * u, 8 * u, fill);
+        label(c, s, right - w / 2, cy + 8 * u, size, fg, Paint.Align.CENTER);
+        return right - w - 6 * u;
+    }
+
+    private static int elementColor(String el) {
+        switch (el) {
+        case "Fire": return 0xFFE8643A;
+        case "Ice": return 0xFF5BB8E8;
+        case "Lightning": return 0xFFE8CF3A;
+        case "Earth": return 0xFFA5793E;
+        case "Poison": return 0xFF8FC44A;
+        case "Gravity": return 0xFF9A7AD6;
+        case "Water": return 0xFF3A8FE8;
+        case "Wind": return 0xFF7ED6B0;
+        case "Holy": return 0xFFF0F0C0;
+        default: return 0xFFB0B0B0;
+        }
+    }
+
+    /** The whole battle screen in the area below the tabs. */
+    private void drawBattleMenu(Canvas c, RectF area, float u, JSONObject bm) {
+        bmShown = true;
+        bmArea.set(area);
+        bmHits.clear();
+        fill.setShader(null);
+        final boolean nar = narrow();
+        float y = area.top, gap = 10 * u;
+
+        // the enemies: a tile each (name, HP, weaknesses); tap for details
+        JSONArray en = state.optJSONArray("enemies");
+        int ne = en == null ? 0 : en.length();
+        if (ne > 0) {
+            int per = nar ? 2 : 3, rows = (ne + per - 1) / per;
+            float th = rows > 1 ? 92 * u : 112 * u, tw = (area.width() - gap * (per - 1)) / per;
+            for (int i = 0; i < ne; i++) {
+                JSONObject e = en.optJSONObject(i);
+                if (e == null) continue;
+                float tx = area.left + (i % per) * (tw + gap), ty = y + (i / per) * (th + gap);
+                RectF b = new RectF(tx, ty, tx + tw, ty + th);
+                fill.setColor(bmEnemy == e.optInt("slot") ? 0xFF5A2030 : 0xFF3A1620);
+                c.drawRoundRect(b, 12 * u, 12 * u, fill);
+                stroke.setColor(0x80FF8C96);
+                stroke.setStrokeWidth(2 * u);
+                c.drawRoundRect(b, 12 * u, 12 * u, stroke);
+                int hp = e.optInt("hp"), mhp = Math.max(1, e.optInt("mhp"));
+                String nm = e.optString("name");
+                fitLabel(c, nm.isEmpty() ? "Enemy " + e.optInt("slot") : nm, b.left + 14 * u, b.top + 32 * u, 26 * u, tw - 60 * u, WHITE, Paint.Align.LEFT);
+                label(c, "ⓘ", b.right - 14 * u, b.top + 32 * u, 26 * u, 0xFFFFB3BB, Paint.Align.RIGHT);
+                double f = (double) hp / mhp;
+                bar(c, b.left + 14 * u, b.top + th * 0.48f, tw - 28 * u, 10 * u, f, f < 0.5 ? 0xFFFFB03A : 0xFF5AD17A);
+                label(c, grouped(hp) + "/" + grouped(mhp), b.left + 14 * u, b.bottom - 14 * u, 22 * u, 0xFFDDDDDD, Paint.Align.LEFT);
+                float cx = b.right - 12 * u;
+                for (String w : strings(e.optJSONArray("weak"))) {
+                    if (cx < b.left + tw * 0.55f) break;
+                    cx = chip(c, w.equals("Lightning") ? "Bolt" : w, cx, b.bottom - 22 * u, u, elementColor(w), 0xFF111111);
+                }
+                bmHits.add(new Hit(b, BM_ENEMY, e.optInt("slot"), 0));
+            }
+            y += rows * th + (rows - 1) * gap + gap;
+        }
+
+        int st = bm.optInt("st", -1), who = bm.optInt("who", -1);
+        // the battle's Limit gauges and "ready" bits (the party's own are the last battle's)
+        JSONArray lims = bm.optJSONArray("lim");
+        int readyBits = bm.optInt("ready");
+        for (int i = 0; lims != null && i < 3; i++) {
+            JSONObject m = partyAt(i);
+            if (m == null) continue;
+            try { m.put("limit", (readyBits & (1 << i)) != 0 ? 255 : Math.min(254, lims.optInt(i))); } catch (JSONException ignored) { }
+        }
+        JSONObject me = partyAt(who);
+        // whose turn, with the others' ATB
+        float sh = (nar ? 110 : 120) * u;
+        RectF strip = new RectF(area.left, y, area.right, y + sh);
+        window(c, strip.left, strip.top, strip.right, strip.bottom);
+        JSONArray party = state.optJSONArray("party");
+        int np = party == null ? 0 : party.length();
+        float othersW = Math.min(300 * u, strip.width() * 0.34f);
+        if (me != null && st >= 0) {
+            RectF fb = new RectF(strip.left + 14 * u, strip.top + 12 * u, strip.left + 14 * u + (sh - 24 * u) * 0.875f, strip.bottom - 12 * u);
+            bmFace(c, me, fb, u);
+            float x = fb.right + 18 * u, xr = strip.right - othersW - 20 * u;
+            fitLabel(c, me.optString("name") + "'s turn", x, strip.top + 44 * u, 32 * u, xr - x - 200 * u, WHITE, Paint.Align.LEFT);
+            label(c, "HP " + me.optInt("hp") + "  MP " + me.optInt("mp"), xr, strip.top + 44 * u, 24 * u, LABEL, Paint.Align.RIGHT);
+            int lim = me.optInt("limit");
+            boolean ready = lim >= 255;
+            label(c, ready ? "LIMIT!" : "Limit", x, strip.top + 88 * u, 24 * u, ready ? 0xFFFFD24A : LABEL, Paint.Align.LEFT);
+            float lx = x + 90 * u;
+            if (ready) {
+                int col = flashColor(1.4f, 0.75f, 1f);
+                bar(c, lx, strip.top + 74 * u, xr - lx, 16 * u, 1, col, flashColor(1.4f, 0.4f, 1f));
+            } else bar(c, lx, strip.top + 76 * u, xr - lx, 12 * u, lim / 255.0, 0xFFF07FB0, 0xFFC0306E);
+        } else {
+            label(c, "Waiting…", strip.left + 30 * u, strip.centerY() + 12 * u, 34 * u, LABEL, Paint.Align.LEFT);
+        }
+        // the others (or everyone, while nobody's turn)
+        float oy = strip.top + 14 * u, oh = (sh - 28 * u) / Math.max(1, np - (me != null && st >= 0 ? 1 : 0));
+        for (int i = 0; i < np; i++) {
+            if (me != null && st >= 0 && i == who) continue;
+            JSONObject m = party.optJSONObject(i);
+            if (m == null) continue;
+            float fs = Math.min(oh - 6 * u, 44 * u);
+            RectF fb = new RectF(strip.right - othersW, oy, strip.right - othersW + fs * 0.875f, oy + fs);
+            bmFace(c, m, fb, u);
+            float bx = fb.right + 12 * u;
+            label(c, m.optString("name"), bx, oy + fs * 0.45f, 20 * u, LABEL, Paint.Align.LEFT);
+            int atb = m.optInt("atb", 0);
+            bar(c, bx, oy + fs * 0.62f, strip.right - 18 * u - bx, 8 * u, Math.max(0, atb) / 65535.0, 0xFFF0E070, 0xFFC09020);
+            oy += oh;
+        }
+        y = strip.bottom + gap;
+        RectF body = new RectF(area.left, y, area.right, area.bottom);
+
+        if (bmEnemy >= 0) { drawEnemyDetail(c, body, u, enemyAt(bmEnemy + 3)); return; }
+        if (me == null || st < 0) return;
+        switch (st) {
+        case 1: case 2: case 3: drawCommands(c, body, u, bm, st); break;
+        case 0: drawTargets(c, body, u, bm); break;
+        case 4: case 5: case 6: case 7: case 0x18: drawBmList(c, body, u, bm, st); break;
+        default:
+            backRow(c, body, u, "Choose on the top screen");
+            break;
+        }
+    }
+
+    private float backRow(Canvas c, RectF body, float u, String title) {
+        float h = 64 * u;
+        RectF b = new RectF(body.left, body.top, body.left + 190 * u, body.top + h);
+        bmButton(c, b, 0xFF3A3F5C, false, "↩ Back", 28 * u, u, false);
+        bmHits.add(new Hit(b, BM_BACK, 0, 0));
+        fitLabel(c, title, body.right - 10 * u, body.top + h / 2 + 10 * u, 28 * u, body.width() - 230 * u, LABEL, Paint.Align.RIGHT);
+        return body.top + h + 10 * u;
+    }
+
+    private void drawCommands(Canvas c, RectF body, float u, JSONObject bm, int st) {
+        JSONArray cmds = bm.optJSONArray("cmds");
+        JSONArray cc = bm.optJSONArray("cc");
+        int cc0 = cc != null ? cc.optInt(0) : 0, cc1 = cc != null ? cc.optInt(1) : 0;
+        if (cmds == null || cmds.length() == 0) return;
+        float gap = 12 * u;
+        float bigH = body.height() * 0.34f, smallH = 64 * u;
+        // the first command (Attack, or Limit when it is ready) across the top
+        JSONObject first = null;
+        List<JSONObject> rest = new ArrayList<>();
+        for (int i = 0; i < cmds.length(); i++) {
+            JSONObject o = cmds.optJSONObject(i);
+            if (o == null) continue;
+            if (first == null && o.optInt("c") == 0 && o.optInt("r") == 0) first = o; else rest.add(o);
+        }
+        float y = body.top;
+        if (st == 1) for (int i = 0; i < cmds.length(); i++) {      // what targeting will say it is for
+            JSONObject o = cmds.optJSONObject(i);
+            if (o != null && o.optInt("c") == cc0 && o.optInt("r") == cc1) { bmPicked = o.optString("n"); bmPickedElem = 0; }
+        }
+        if (first != null) {
+            RectF b = new RectF(body.left + body.width() * 0.08f, y, body.right - body.width() * 0.08f, y + bigH);
+            int id = first.optInt("id");
+            bmButton(c, b, cmdColor(id), id == 0x14, first.optString("n"), 52 * u, u, st == 1 && cc0 == 0 && cc1 == 0);
+            bmHits.add(new Hit(b, BM_CMD, 0, 0));
+            y += bigH + gap;
+        }
+        int per = narrow() ? 2 : 3;
+        int rows = (rest.size() + per - 1) / per;
+        float rowH = rows == 0 ? 0 : Math.min(120 * u, (body.bottom - smallH - gap - y - gap * (rows - 1)) / rows);
+        float w = (body.width() - gap * (per - 1)) / per;
+        for (int i = 0; i < rest.size(); i++) {
+            JSONObject o = rest.get(i);
+            float x = body.left + (i % per) * (w + gap), ty = y + (i / per) * (rowH + gap);
+            RectF b = new RectF(x, ty, x + w, ty + rowH);
+            bmButton(c, b, cmdColor(o.optInt("id")), false, o.optString("n"), 36 * u, u,
+                     st == 1 && cc0 == o.optInt("c") && cc1 == o.optInt("r"));
+            bmHits.add(new Hit(b, BM_CMD, o.optInt("c"), o.optInt("r")));
+        }
+        // Change and Defend (the game's Left / Right past the commands)
+        float by = body.bottom - smallH;
+        RectF ch = new RectF(body.left, by, body.centerX() - gap / 2, body.bottom);
+        RectF df = new RectF(body.centerX() + gap / 2, by, body.right, body.bottom);
+        bmButton(c, ch, 0xFF34405E, false, "Change row", 28 * u, u, st == 2);
+        bmButton(c, df, 0xFF2E5E4B, false, "Defend", 28 * u, u, st == 3);
+        bmHits.add(new Hit(ch, BM_CHANGE, 0, 0));
+        bmHits.add(new Hit(df, BM_DEFEND, 0, 0));
+    }
+
+    private void drawBmList(Canvas c, RectF body, float u, JSONObject bm, int st) {
+        JSONObject list = bm.optJSONObject("list");
+        String title = st == 4 ? "E.Skill" : st == 5 ? "Item" : st == 6 ? "Magic" : st == 7 ? "Summon" : "Limit Break";
+        float top = backRow(c, body, u, title);
+        if (list == null) return;
+        JSONArray items = list.optJSONArray("items");
+        int cols = Math.max(1, list.optInt("cols", 1));
+        int cursor = (list.optInt("top") + list.optInt("row")) * cols + list.optInt("col");
+        // the entries that exist, two per row (the game's own places keep their index)
+        List<Integer> shown = new ArrayList<>();
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject o = items.optJSONObject(i);
+            if (o != null && !o.optString("n").isEmpty()) shown.add(i);
+        }
+        if (items != null && cursor >= 0 && cursor < items.length()) {
+            JSONObject o = items.optJSONObject(cursor);
+            if (o != null && !o.optString("n").isEmpty()) { bmPicked = o.optString("n"); bmPickedElem = o.optInt("e"); }
+        }
+        boolean limit = st == 0x18;
+        int per = narrow() ? 1 : 2;
+        float gap = 10 * u, rowH = (limit ? 96 : 76) * u, w = (body.width() - gap * (per - 1)) / per;
+        bmListBox.set(body.left, top, body.right, body.bottom);
+        int n = shown.size(), rows = (n + per - 1) / per;
+        float contentH = rows * (rowH + gap);
+        bmScrollMax = Math.max(0, contentH - bmListBox.height());
+        if (bmScrollFor != st) { bmScrollFor = st; bmScroll = 0; bmLastCursor = -1; }
+        // keep the game's cursor in view when it moves
+        int at = shown.indexOf(cursor);
+        if (at >= 0 && cursor != bmLastCursor && !bmDragging) {
+            float cy = (at / per) * (rowH + gap);
+            if (cy < bmScroll) bmScroll = cy;
+            if (cy + rowH > bmScroll + bmListBox.height()) bmScroll = cy + rowH - bmListBox.height();
+        }
+        bmLastCursor = cursor;
+        bmScroll = Math.max(0, Math.min(bmScrollMax, bmScroll));
+        if (n == 0) { label(c, "Nothing here", body.centerX(), top + 60 * u, 30 * u, DIM, Paint.Align.CENTER); return; }
+        c.save();
+        c.clipRect(bmListBox.left - 60 * u, bmListBox.top - 8 * u, bmListBox.right + 8 * u, bmListBox.bottom);
+        for (int k = 0; k < n; k++) {
+            int idx = shown.get(k);
+            JSONObject o = items.optJSONObject(idx);
+            float x = body.left + (k % per) * (w + gap), ty = top + (k / per) * (rowH + gap) - bmScroll;
+            if (ty + rowH < top - 10 * u || ty > body.bottom) continue;
+            RectF b = new RectF(x, ty, x + w, ty + rowH);
+            boolean grey = o.optInt("g") == 1;
+            fill.setShader(null);
+            fill.setColor(limit ? flashColor(0.5f, 0.6f, 0.75f) : grey ? 0xFF1A2040 : 0xFF1D2C78);
+            c.drawRoundRect(b, 12 * u, 12 * u, fill);
+            stroke.setColor(0x70FFFFFF);
+            stroke.setStrokeWidth(2 * u);
+            c.drawRoundRect(b, 12 * u, 12 * u, stroke);
+            String cost = o.optString("c");
+            String costText = cost.isEmpty() ? "" : st == 5 ? "×" + cost : cost + " MP";
+            float costW = costText.isEmpty() ? 0 : measure(costText, 24 * u) + 16 * u;
+            float nx = b.left + 22 * u;
+            int el = o.optInt("e");
+            if (el != 0) {
+                List<String> names = elementNames(el);
+                if (!names.isEmpty()) {
+                    fill.setColor(elementColor(names.get(0)));
+                    c.drawCircle(nx + 7 * u, b.centerY(), 7 * u, fill);
+                    nx += 24 * u;
+                }
+            }
+            fitLabel(c, o.optString("n"), nx, b.centerY() + 11 * u, (limit ? 36 : 30) * u, b.right - nx - costW - 16 * u,
+                     grey ? DIM : WHITE, Paint.Align.LEFT);
+            if (!costText.isEmpty()) label(c, costText, b.right - 16 * u, b.centerY() + 9 * u, 24 * u, grey ? DIM : 0xFFFFD24A, Paint.Align.RIGHT);
+            if (idx == cursor) bmCursor(c, b, u);
+            if (ty >= top - rowH / 2 && ty + rowH <= body.bottom + rowH / 2) bmHits.add(new Hit(b, BM_LIST, idx, st));
+        }
+        c.restore();
+        if (bmScrollMax > 0) {                       // a scroll thumb
+            float trackH = bmListBox.height(), th = Math.max(40 * u, trackH * trackH / contentH);
+            float tyy = bmListBox.top + (trackH - th) * (bmScroll / bmScrollMax);
+            fill.setColor(0x60FFFFFF);
+            r.set(body.right + 2 * u, tyy, body.right + 7 * u, tyy + th);
+            c.drawRoundRect(r, 3 * u, 3 * u, fill);
+        }
+    }
+
+    private void drawTargets(Canvas c, RectF body, float u, JSONObject bm) {
+        JSONObject t = bm.optJSONObject("tgt");
+        int cur = t != null ? t.optInt("cur", -1) : -1, mask = t != null ? t.optInt("mask") : 0;
+        float top = backRow(c, body, u, (bmPicked.isEmpty() ? "" : bmPicked + " → ") + "choose a target");
+        List<int[]> rows = new ArrayList<>();          // {actor}
+        for (int a = 4; a < 10; a++) if ((mask & (1 << a)) != 0 && enemyAt(a) != null) rows.add(new int[] { a });
+        for (int a = 0; a < 3; a++) if ((mask & (1 << a)) != 0 && partyAt(a) != null) rows.add(new int[] { a });
+        if (rows.isEmpty()) return;
+        float gap = 8 * u, rowH = Math.min(84 * u, (body.bottom - top - gap * (rows.size() - 1)) / rows.size());
+        float y = top;
+        for (int[] row : rows) {
+            int a = row[0];
+            RectF b = new RectF(body.left, y, body.right, y + rowH);
+            boolean enemy = a >= 4;
+            fill.setShader(null);
+            fill.setColor(enemy ? 0xFF5A1F2A : 0xFF1F5A45);
+            c.drawRoundRect(b, 12 * u, 12 * u, fill);
+            stroke.setColor(0x70FFFFFF);
+            stroke.setStrokeWidth(2 * u);
+            c.drawRoundRect(b, 12 * u, 12 * u, stroke);
+            float x = b.left + 22 * u;
+            JSONObject o = enemy ? enemyAt(a) : partyAt(a);
+            if (!enemy) {
+                RectF fb = new RectF(x, b.top + 8 * u, x + (rowH - 16 * u) * 0.875f, b.bottom - 8 * u);
+                bmFace(c, o, fb, u);
+                x = fb.right + 16 * u;
+            }
+            String nm = o.optString("name");
+            if (nm.isEmpty()) nm = "Enemy " + o.optInt("slot");
+            int hp = o.optInt("hp"), mhp = Math.max(1, o.optInt("mhp"));
+            String hpText = "HP " + grouped(hp) + "/" + grouped(mhp);
+            float hpW = measure(hpText, 24 * u);
+            label(c, hpText, b.right - 18 * u, b.centerY() + 9 * u, 24 * u, 0xFFDDDDDD, Paint.Align.RIGHT);
+            float rx = b.right - 30 * u - hpW;
+            String eff = enemy ? elementEffect(o, bmPickedElem) : null;
+            if (eff != null) {
+                int bg = eff.startsWith("Weak") ? 0xFFFFD24A : eff.equals("Absorbs") ? 0xFF5AD17A : 0xFF9AA0A8;
+                rx = chip(c, eff, rx, b.centerY(), u, bg, 0xFF1A1A1A);
+            }
+            fitLabel(c, nm, x, b.centerY() + 11 * u, 32 * u, rx - x - 10 * u, WHITE, Paint.Align.LEFT);
+            if (a == cur) bmCursor(c, b, u);
+            bmHits.add(new Hit(b, BM_TARGET, a, 0));
+            y += rowH + gap;
+        }
+    }
+
+    private void drawEnemyDetail(Canvas c, RectF body, float u, JSONObject e) {
+        RectF b = new RectF(body.left, body.top, body.left + 190 * u, body.top + 64 * u);
+        bmButton(c, b, 0xFF3A3F5C, false, "↩ Back", 28 * u, u, false);
+        bmHits.add(new Hit(b, BM_ENEMY_BACK, 0, 0));
+        if (e == null) { bmEnemy = -1; return; }
+        RectF in = new RectF(body.left, b.bottom + 10 * u, body.right, body.bottom);
+        fill.setShader(null);
+        fill.setColor(0xFF2A1018);
+        c.drawRoundRect(in, 14 * u, 14 * u, fill);
+        c.save();
+        c.clipRect(in);
+        RectF inner = new RectF(in.left + 20 * u, in.top, in.right - 20 * u, in.bottom);
+        // the Auto tab's enemy panel, for this one enemy
+        JSONArray all = state.optJSONArray("enemies");
+        try {
+            JSONArray one = new JSONArray();
+            one.put(e);
+            state.put("enemies", one);
+            drawEnemies(c, inner, inner.top + 4 * u, u);
+        } catch (JSONException ignored) {
+        } finally {
+            try { state.put("enemies", all); } catch (JSONException ignored) { }
+        }
+        c.restore();
+    }
+
+    /** A tap on the battle menu (or a drag of its list). */
+    private boolean battleMenuTouch(MotionEvent e) {
+        if (!bmShown) return false;
+        float x = e.getX(), y = e.getY(), u = u();
+        switch (e.getActionMasked()) {
+        case MotionEvent.ACTION_DOWN:
+            if (!bmArea.contains(x, y)) return false;
+            bmPressed = null;
+            for (Hit h : bmHits) if (h.box.contains(x, y)) bmPressed = h;
+            bmDragging = !bmListBox.isEmpty() && bmListBox.contains(x, y);
+            bmDragMoved = false;
+            bmDragY0 = y;
+            bmScroll0 = bmScroll;
+            return true;
+        case MotionEvent.ACTION_MOVE:
+            if (bmDragging) {
+                float dy = y - bmDragY0;
+                if (Math.abs(dy) > 14 * u) bmDragMoved = true;
+                if (bmDragMoved) { bmScroll = bmScroll0 - dy; invalidate(); }
+            }
+            return bmPressed != null || bmDragging;
+        case MotionEvent.ACTION_UP: {
+            Hit h = bmPressed;
+            boolean moved = bmDragMoved;
+            bmPressed = null; bmDragging = false; bmDragMoved = false;
+            if (h == null || moved || !h.box.contains(x, y)) { invalidate(); return h != null || moved; }
+            Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+            if (h.kind == BM_ENEMY) bmEnemy = bmEnemy == h.a ? -1 : h.a;
+            else if (h.kind == BM_ENEMY_BACK) bmEnemy = -1;
+            else nativeBattleMenu(h.kind, h.a, h.b);
+            invalidate();
+            return true;
+        }
+        case MotionEvent.ACTION_CANCEL:
+            bmPressed = null; bmDragging = false;
+            return false;
+        default:
+            return false;
+        }
+    }
+
     // ---- touch --------------------------------------------------------------------------------
 
     private boolean legacyBattle() { return battleNow && regions != null && regions.length() > 0; }
@@ -1233,6 +1764,7 @@ public class CompanionView extends View {
             invalidate();
             return true;
         }
+        if (battleMenuTouch(e)) return true;
         switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
             pressed = null;

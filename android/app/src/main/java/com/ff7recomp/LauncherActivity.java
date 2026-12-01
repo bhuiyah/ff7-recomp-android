@@ -1901,6 +1901,14 @@ public class LauncherActivity extends Activity {
         missBox.setChecked(prefs.getBoolean("missables", true));
         missBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("missables", on).apply());
         col.addView(missBox);
+        CheckBox bmBox = new CheckBox(this);   // 2.0.1, all ports
+        bmBox.setText("Touch battle menu\nIn battle the second screen shows the game's commands, spells, items and targets as big "
+                + "buttons to tap, with the enemies' HP and weaknesses. The buttons work as always. Off: the Auto panel");
+        bmBox.setTextColor(TEXT);
+        bmBox.setTextSize(16);
+        bmBox.setChecked(prefs.getBoolean("battle_menu", true));
+        bmBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("battle_menu", on).apply());
+        col.addView(bmBox);
         CheckBox swapBox = new CheckBox(this);
         swapBox.setText("Swap screens\nThe game on the second screen and the panels on the main one. "
                 + "For devices whose main screen is the small one, such as the Ayaneo Pocket DS");
@@ -2988,14 +2996,15 @@ public class LauncherActivity extends Activity {
                 syncCloudSaves();
                 cloudAfterGame = true;
             }
-            FrameGen.write(install.files, prefs.getBoolean("framegen", false) && FrameGen.useful(prefs.getInt("fps", 3)) && FrameGen.dll(install.files).isFile());
+            final int fps = playFps();
+            FrameGen.write(install.files, prefs.getBoolean("framegen", false) && FrameGen.useful(fps) && FrameGen.dll(install.files).isFile());
             install.crtFilter = prefs.getBoolean("crt_filter", false);
             install.analogControls = prefs.getBoolean("analog_controls", false);
             install.resolutionScale = prefs.getInt("resolution", 0);
             install.openGl = prefs.getInt("renderer", 0) == 1;
             install.ffnxOptions = FfnxOptions.chosen(prefs);
             int aspect = prefs.getInt("aspect", 2);   // 3: 16:9 stretched by Android (GameActivity), FFNx renders 16:9
-            install.writeFfnxToml(prefs.getInt("fps", 3) == 5 ? 3 : prefs.getInt("fps", 3), boosterSpeed() > 1, aspect == 3 ? 2 : aspect, prefs.getBoolean("show_fps", false), library.mods,
+            install.writeFfnxToml(fps == 5 ? 3 : fps, boosterSpeed() > 1, aspect == 3 ? 2 : aspect, prefs.getBoolean("show_fps", false), library.mods,
                                   renderScaleCap());
             install.writeModCacheLimit(prefs.getInt("modcache_limit_mb", 0));   // #75
             prefs.edit().putBoolean("modcache_used", true).apply();
@@ -3029,11 +3038,42 @@ public class LauncherActivity extends Activity {
                     .putExtra("bottom_buttons", prefs.getBoolean("bottom_buttons", true))
                     .putExtra("game_art", prefs.getBoolean("game_art", false))
                     .putExtra("missables", prefs.getBoolean("missables", true))
+                    .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))
-                    .putExtra("fps", prefs.getInt("fps", 3)), gameDisplayOptions()));
+                    .putExtra("fps", fps), gameDisplayOptions()));
             return null;
         });
+    }
+
+    /** The frame rate to play at: the setting, except 120 FPS on a screen held at 60 Hz (a refresh-rate
+     *  setting, power saving), where the game would draw 60 frames a second of a 120-a-second game and
+     *  run at half speed. Then it plays at 60 FPS, and says why. */
+    private int playFps() {
+        int fps = prefs.getInt("fps", 3);
+        if (fps != 4) return fps;
+        float peak = screenPeakHz();
+        if (peak >= 90) return fps;
+        android.util.Log.i("FF7Recomp", "120 FPS chosen, the screen is held at " + Math.round(peak) + " Hz: playing at 60 FPS");
+        runOnUiThread(() -> android.widget.Toast.makeText(this, "Your screen is set to " + Math.round(peak) + " Hz, so the game plays at 60 FPS "
+                + "(120 FPS would run at half speed). For 120 FPS, set the screen's refresh rate to 120 Hz and turn off power saving.",
+                android.widget.Toast.LENGTH_LONG).show());
+        return 3;
+    }
+
+    /** The highest refresh rate the system lets the screen use now. */
+    private float screenPeakHz() {
+        float max = 0;
+        android.view.Display d = Compat.display(this);
+        if (d != null) for (android.view.Display.Mode m : d.getSupportedModes()) max = Math.max(max, m.getRefreshRate());
+        if (max <= 0) return 60;
+        try {   // Android's Smooth display / refresh-rate setting (not public API: absent on some phones)
+            float peak = android.provider.Settings.System.getFloat(getContentResolver(), "peak_refresh_rate", Float.POSITIVE_INFINITY);
+            if (peak > 0) max = Math.min(max, peak);
+        } catch (RuntimeException ignored) { }
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+        if (pm != null && pm.isPowerSaveMode()) max = Math.min(max, 60);
+        return max;
     }
 
     /** Swap screens (Settings > Screen, GitHub #41): the game starts on the second display and
