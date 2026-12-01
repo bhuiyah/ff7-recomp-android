@@ -956,6 +956,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         gameFrame.addView(new BoosterIcons(this), new android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
         Haptics.setMode(getIntent().getIntExtra("touch_haptic", Haptics.SYSTEM));   // Vibrate when pressed (#98)
+        Haptics.setStrength(getIntent().getIntExtra("touch_haptic_strength", Haptics.MEDIUM));   // #99
         touchMode = getIntent().getIntExtra("touch_controls", 0);
         buttonMap = ButtonMap.read(getSharedPreferences("launcher", MODE_PRIVATE));
         if (touchMode != 2) {

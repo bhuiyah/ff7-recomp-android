@@ -2031,6 +2031,8 @@ public class LauncherActivity extends Activity {
         col.addView(choiceRow("Vibrate when pressed\nThe on-screen buttons and the panels' buttons. System follows "
                         + "Android's touch vibration setting, which many phones have off",
                 new String[] { "System", "Always", "Off" }, new int[] { 0, 1, 2 }, "touch_haptic", 0));
+        col.addView(choiceRow("Vibration strength\nHow hard a press vibrates",
+                new String[] { "Light", "Medium", "Strong" }, new int[] { 0, 1, 2 }, "touch_haptic_strength", 1));
         col.addView(choiceRow("Hide them after\nWith no touch for that long the on-screen controls fade out (for "
                         + "movies or a clean screenshot); touch the screen to bring them back",
                 new String[] { "Never", "3 s", "5 s", "10 s" }, new int[] { 0, 3, 5, 10 }, "touch_autohide", 0));
@@ -3045,6 +3047,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("touch_float_l", prefs.getInt("touch_float_l", 100))
                     .putExtra("touch_float_r", prefs.getInt("touch_float_r", 100))
                     .putExtra("touch_haptic", prefs.getInt("touch_haptic", 0))       // #98
+                    .putExtra("touch_haptic_strength", prefs.getInt("touch_haptic_strength", 1))   // #99
                     .putExtra("touch_autohide", prefs.getInt("touch_autohide", 0))
                     .putExtra("portrait", prefs.getBoolean("portrait", false))
                     .putExtra("split", prefs.getBoolean("split", false))

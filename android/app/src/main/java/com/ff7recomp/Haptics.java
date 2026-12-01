@@ -30,6 +30,15 @@ final class Haptics {
     static void setMode(int m) { mode = m == ALWAYS || m == OFF ? m : SYSTEM; }
     static int mode() { return mode; }
 
+    /** GitHub #99: Settings > On-screen controls > Vibration strength. 0 Light, 1 Medium (the
+     *  2.0.3 pulse), 2 Strong (the reporter's Galaxy A15 felt Medium as half of its own UI's). */
+    static final int LIGHT = 0, MEDIUM = 1, STRONG = 2;
+    private static volatile int strength = MEDIUM;
+    static void setStrength(int s) {
+        int n = s == LIGHT || s == STRONG ? s : MEDIUM;
+        if (n != strength) { strength = n; click = null; }
+    }
+
     private static Vibrator vibrator(Context app) {
         if (vibrator != null) return vibrator;
         Vibrator v = null;
@@ -59,12 +68,21 @@ final class Haptics {
                         == Vibrator.VIBRATION_EFFECT_SUPPORT_YES;
             } catch (RuntimeException ignored) { }
         }
+        int st = strength;
         VibrationEffect e = null;
         if (nativeClick) {
-            try { e = VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK); } catch (RuntimeException ignored) { }
+            // Light = a tick, Medium = a click, Strong = a heavy click (each the motor's own effect)
+            int effect = st == LIGHT ? VibrationEffect.EFFECT_TICK
+                    : st == STRONG ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK;
+            try { e = VibrationEffect.createPredefined(effect); } catch (RuntimeException ignored) { }
         }
-        if (e == null)
-            e = VibrationEffect.createOneShot(35, vib.hasAmplitudeControl() ? 255 : VibrationEffect.DEFAULT_AMPLITUDE);
+        if (e == null) {
+            // Plain motors: Light 25 ms at about half strength, Medium 35 ms full, Strong 70 ms full
+            boolean amp = vib.hasAmplitudeControl();
+            int ms = st == LIGHT ? 25 : st == STRONG ? 70 : 35;
+            int a = !amp ? VibrationEffect.DEFAULT_AMPLITUDE : st == LIGHT ? 140 : 255;
+            e = VibrationEffect.createOneShot(ms, a);
+        }
         return click = e;
     }
 

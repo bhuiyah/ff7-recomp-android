@@ -1104,3 +1104,21 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   server JavaSteam marked bad on a drop was forgotten and the retry (the player trying again) went to the same CM.
   One shared CONFIG now, and connecting / starting the QR session tries up to 3 servers. Checked on the PC with
   JavaSteam 1.8.0: fresh configs pick the same server 3 times after marking it bad; the shared one moves on.
+
+## 2026-12-01: 2.0.4 (#96 field shadows on Mali OpenGL ES, #99 vibration strength, side panel layout)
+- #96: 2.0.3's shader compiled on the reporter's Mali-G57 (no FFNx.log errors), yet field shadows were still gone on
+  OpenGL ES only (Vulkan fine on the same phone, OpenGL ES fine on the Thor's Adreno, 1.1.68 without the per-floor fade
+  fine on that phone). The fade's one OpenGL-ES-specific step is reading the shadow map's depths back (textureGather
+  on the D32F map). fieldShadowData.w (unused by FFNx) now leaves the fade out; FFNx sets it for ARM GPUs on OpenGL ES
+  (bgfx caps vendorId), so Mali gets 1.1.68's field shadows without the fade. FF7_SHADOW_FADE=0/1 in env.txt forces
+  it; FFNx.log says "FF7Recomp: field shadow fade on/off". Checked on the Thor (GLES): Adreno logs "on", forced "off"
+  logs "off", shadows drawn both ways in Mako Reactor 1.
+- #99 vibration: Settings > On-screen controls > Vibration strength: Light (EFFECT_TICK / 25 ms at 140), Medium
+  (2.0.3: EFFECT_CLICK / 35 ms full), Strong (EFFECT_HEAVY_CLICK / 70 ms full). Thor: Strong played HEAVY_CLICK.
+- #99 side panel: group and button offsets were fractions of the pad view's own width and height. With the side panel
+  the view is the smaller game picture, whose width shrinks more than its height, while button sizes follow the
+  shorter side, so a layout made one button at a time came apart. Offsets now scale from the window
+  (android.R.id.content) by the same factor as the buttons (TouchControls.offsetScale); full window unchanged.
+  Thor with the reporter's layout: side panel open = the full-window layout scaled by 0.75.
+- tools/ffnx_edit_android.py is not idempotent on an already-edited tree (an old edit is superseded by a later one,
+  and re-runs duplicated code in ff7_opengl.cpp). Use tools/ffnx_prepare.sh (reset to the pin + every transform once).
