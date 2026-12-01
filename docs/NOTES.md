@@ -1122,3 +1122,18 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
   Thor with the reporter's layout: side panel open = the full-window layout scaled by 0.75.
 - tools/ffnx_edit_android.py is not idempotent on an already-edited tree (an old edit is superseded by a later one,
   and re-runs duplicated code in ff7_opengl.cpp). Use tools/ffnx_prepare.sh (reset to the pin + every transform once).
+
+## 2026-12-01: 2.0.5 (#96 field shadows on Mali OpenGL ES, the real cause)
+- #96: 2.0.4 left the fade out on Mali GLES (FFNx.log "field shadow fade off") and the reporter's Galaxy A15 still had
+  no field shadows. The cause was 2.0.3's patches/bgfx/0009: only the field shadow FRAGMENT shader (it has
+  textureGather) got `#version 310 es`; its vertex shader stayed `300 es`. OpenGL ES won't link stages of different
+  ESSL versions (Mali: L0101 "All attached shaders must be compiled with the same language version"); Adreno links
+  them anyway. bgfx only BX_TRACEs a failed link (seen with renderer_debug only) and drops the program, so the shadow
+  pass drew nothing with no error. 1.1.68 worked on that phone because a mod's field shadow shaders (converted from
+  .vk, both stages the same version, no textureGather) replaced ours; 1.1.69 stopped redirecting them.
+- 0009 now writes `#version 310 es` for every shader when the context is ES 3.1 (BGFX_CONFIG_RENDERER_OPENGLES=31,
+  the EGL context bgfx asks for), so all stages, ours and converted mod shaders, share one version.
+- 2.0.4's fade-off on ARM GLES is kept for now (it was not the cause; the fade itself is unverified on Mali).
+- Checked on the Thor (release build, GLES, FF7_TEST_NO_PCACHE=1 so every program is compiled and linked anew):
+  credits, mod text screens, opening movie, Sector 1 station with Cloud's and a guard's field shadows drawn, no
+  shader errors in FFNx.log. Mali itself not available here.

@@ -1,15 +1,21 @@
 diff --git a/src/renderer_gl.cpp b/src/renderer_gl.cpp
 --- a/src/renderer_gl.cpp
 +++ b/src/renderer_gl.cpp
-@@ -7548,8 +7548,11 @@
+@@ -7548,8 +7548,16 @@
  					// Images, and storage buffers, require ESSL 3.10. Binding
  					// qualifier is not necessarily first in layout list, for
  					// example `layout(location = 0, binding = 2, rgba8)`.
+-					const bool needsEssl310 = GL_COMPUTE_SHADER == m_type
 +					// FF7Recomp: textureGather (FFNx's field shadow fade) is ESSL 3.10 too. Adreno
 +					// took it under 3.00; Mali rightly refused it and drew no field shadows (#96).
- 					const bool needsEssl310 = GL_COMPUTE_SHADER == m_type
++					// A program's stages must also share one version: Mali won't link a 3.10
++					// fragment shader to a 3.00 vertex shader (L0101) and drops the program
++					// with no error. The context is ES 3.1 (BGFX_CONFIG_RENDERER_OPENGLES=31),
++					// so every shader gets 3.10.
++					const bool needsEssl310 = BGFX_CONFIG_RENDERER_OPENGLES >= 31
++						|| GL_COMPUTE_SHADER == m_type
  						|| !bx::strFind(code, "binding = ").isEmpty()
 +						|| !bx::strFind(code, "textureGather").isEmpty()
  						;
- 
+
  					bx::write(&writer, &err, "#version %d es\n", needsEssl310 ? 310 : 300);
