@@ -1079,3 +1079,14 @@ Measured with `dumpsys SurfaceFlinger --latency` on the GameActivity SurfaceView
 - Checked on the Thor (release-signed test builds, Mako Reactor 1 from save 1): Attack, Item > Potion > Cloud, Magic >
   Thunder > Sweeper (Weak x2 shown), Limit > Braver > Sweeper (136 damage), Defend, enemy details, Back; the cursor follows
   the pad; a Limit filling shows LIMIT!, the flashing bar and portrait frame, and Limit in Attack's place.
+
+## 2026-11-30: 2.0.2, the battle menu where you want it (the user)
+- Settings > Screen > Battle menu: Second screen only (default), Both screens, or Main screen only. Underneath it is
+  two prefs, battle_menu (the touch menu) and battle_menu_hide (the top screen's windows off while it shows).
+- Second screen only: while CompanionView draws the touch menu it calls nativeBattleMenuShown every frame;
+  companion_render.cpp then sends every battle 2D draw inside the window band (y >= 330 in the game's 640x480) to view
+  248, an 8x8 offscreen target. The action name box and the target hand (above the band) stay. Half a second without a
+  call (panels hidden, another tab, a single-screen overlay closed) and the windows are back.
+- The turn strip now shows the other members' HP too (the top screen's HP window may be gone).
+- Checked on the Thor (release-signed): a battle with the top screen clean (the Item list too) while the bottom screen
+  worked; the Materia tab brought the windows back at once; the three choices store true/true, true/false, false/false.

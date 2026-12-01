@@ -401,7 +401,10 @@ public class CompanionView extends View {
     @Override
     protected void onDraw(Canvas c) {
         drawPanels(c);
-        if (bmShown) postInvalidateDelayed(33);    // the hand's bob, the Limit flash (30 fps is plenty)
+        if (bmShown) {
+            if (battleMenuHideTop && isShown()) nativeBattleMenuShown();
+            postInvalidateDelayed(33);    // the hand's bob, the Limit flash (30 fps is plenty)
+        }
         // the cinematic dim, over the panels and the game's battle windows below
         if (dim > 0.001f) {
             fill.setShader(null);
@@ -1227,12 +1230,16 @@ public class CompanionView extends View {
     // is drawn as the gold outline and the hand.
 
     private static native void nativeBattleMenu(int kind, int a, int b);
+    private static native void nativeBattleMenuShown();
     private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6,
             BM_ENEMY = 100, BM_ENEMY_BACK = 101;
     private static final String[] ELEMENTS = { "Fire", "Ice", "Lightning", "Earth", "Poison", "Gravity", "Water", "Wind",
                                                "Holy", "Restorative", "Cut", "Hit", "Punch", "Shoot", "Shout", "Hidden" };
     private boolean battleMenuOn = true;
     void setBattleMenu(boolean on) { battleMenuOn = on; }
+    /** Settings > Screen: the game's own battle windows left off the top screen while the menu is here. */
+    private boolean battleMenuHideTop = true;
+    void setBattleMenuHideTop(boolean on) { battleMenuHideTop = on; }
 
     private static final class Hit {
         final RectF box; final int kind, a, b;
@@ -1472,6 +1479,8 @@ public class CompanionView extends View {
             bmFace(c, m, fb, u);
             float bx = fb.right + 12 * u;
             label(c, m.optString("name"), bx, oy + fs * 0.45f, 20 * u, LABEL, Paint.Align.LEFT);
+            int ohp = m.optInt("hp"), omhp = Math.max(1, m.optInt("mhp"));
+            label(c, "HP " + ohp, strip.right - 18 * u, oy + fs * 0.45f, 20 * u, ohp * 4 <= omhp ? LOW : WHITE, Paint.Align.RIGHT);
             int atb = m.optInt("atb", 0);
             bar(c, bx, oy + fs * 0.62f, strip.right - 18 * u - bx, 8 * u, Math.max(0, atb) / 65535.0, 0xFFF0E070, 0xFFC09020);
             oy += oh;

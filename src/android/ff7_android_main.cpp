@@ -433,6 +433,14 @@ Java_com_ff7recomp_CompanionView_nativeBattleMenu(JNIEnv *, jclass, jint kind, j
     if (ff7_bm_tap) ff7_bm_tap(kind, a, b);
 }
 
+// the bottom screen drew the touch battle menu: the top screen leaves the game's windows off
+extern "C" void ff7_companion_battle_menu_shown() __attribute__((weak));
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ff7recomp_CompanionView_nativeBattleMenuShown(JNIEnv *, jclass) {
+    if (ff7_companion_battle_menu_shown) ff7_companion_battle_menu_shown();
+}
+
 // the game's pictures as the mods replace them (src/ffnx_port/companion_render.cpp, #79)
 extern "C" int ff7_companion_art_path(const char *name, char *out, unsigned n) __attribute__((weak));
 extern "C" bool ff7_companion_art_pixels(const char *path, std::vector<int> &out, int *w, int *h) __attribute__((weak));
