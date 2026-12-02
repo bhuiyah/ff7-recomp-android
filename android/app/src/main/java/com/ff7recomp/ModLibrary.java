@@ -114,7 +114,7 @@ final class ModLibrary {
 
     /** What changes when a mod is replaced: an archive's size and time; a folder's own time
      *  (entries added or removed) and its mod.xml's. */
-    private static String stamp(File f) {
+    static String stamp(File f) {
         if (f.isDirectory()) {
             File x = new File(f, "mod.xml");
             if (!x.isFile()) x = new File(f, "Mod.xml");

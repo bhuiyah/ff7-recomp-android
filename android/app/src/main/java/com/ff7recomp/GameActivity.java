@@ -102,7 +102,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         super.onTrimMemory(level);
         if (level != TRIM_MEMORY_RUNNING_MODERATE && level != TRIM_MEMORY_RUNNING_LOW
                 && level != TRIM_MEMORY_RUNNING_CRITICAL) return;
-        if (!onScreen || topResumed || isFinishing()) {
+        if (!onScreen || topResumed || isFinishing() || isInPictureInPictureMode()) {
             Log.i(TAG, "memory running low (level " + level + ")" + (onScreen && !topResumed ? "" : ", game in front or not on screen"));
             return;
         }
@@ -624,6 +624,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
+        if (isInPictureInPictureMode()) return;   // #106: the small window is not a new layout
         if ((portrait || split)
                 && (wantStacked() != arrangedTall || (side && wantStacked() && isWide() != arrangedSide))) {
             if (started) Log.i(TAG, "window now " + c.screenWidthDp + "x" + c.screenHeightDp + " dp: layout arranged again");
@@ -857,6 +858,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         updatePanelButton();
         if (touch == null) return;
         boolean show = touchMode == 1 || (touchMode == 0 && companion == null && companionHost == null && !gamepadConnected());
+        show &= !isInPictureInPictureMode();   // #106: not over the small window
         setTouchVisible(show);
         if (!show && (touchButtons != 0 || touchLt != 0 || touchRt != 0 || touchRx != 0 || touchRy != 0)) {
             touchButtons = touchLt = touchRt = touchRx = touchRy = 0;
@@ -929,6 +931,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         panelsHidden = side && getSharedPreferences("companion", Context.MODE_PRIVATE).getBoolean("side_hidden", false);
         split = side || getIntent().getBooleanExtra("split", false);
         portrait = !split && getIntent().getBooleanExtra("portrait", false);
+        pip = getIntent().getBooleanExtra("pip", false);
+        updatePip();
         if (portrait) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
         // split: any way the device is held (the manifest's sensorLandscape would turn a
         // foldable's inner screen sideways)
@@ -1162,6 +1166,54 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public void surfaceCreated(SurfaceHolder holder) { }
 
+    // ---- Picture-in-picture (Settings > Screen > Picture-in-picture, GitHub #106) --------------
+    // Switching to another app (Home, Recents) puts the game in a small window on top instead of
+    // the background, where Android's low-memory killer closes it first on phones with little
+    // RAM. The game keeps running and drawing into the smaller surface (nativeSetSurface); the
+    // on-screen controls step aside while it is small. Main screen only: a game moved to the
+    // second screen (Swap screens) is left as before.
+    private boolean pip;
+
+    private boolean pipAllowed() {
+        Display d = Compat.display(this);
+        return pip && started && (d == null || d.getDisplayId() == Display.DEFAULT_DISPLAY)
+                && getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE);
+    }
+
+    private android.app.PictureInPictureParams pipParams() {
+        android.view.View v = getWindow().getDecorView();
+        int w = Math.max(1, v.getWidth()), h = Math.max(1, v.getHeight());
+        if (w * 100 > h * 239) w = h * 239 / 100;           // Android takes 1:2.39 to 2.39:1
+        if (h * 100 > w * 239) h = w * 239 / 100;
+        android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(new android.util.Rational(w, h));
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(pipAllowed()).setSeamlessResizeEnabled(false);
+        return b.build();
+    }
+
+    /** Android 12+: the small window opens by itself on the Home gesture (smoother); older
+     *  versions use onUserLeaveHint. */
+    private void updatePip() {
+        if (!pip) return;
+        try { setPictureInPictureParams(pipParams()); } catch (RuntimeException e) { Log.w(TAG, "pip: " + e); }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (!pipAllowed() || isInPictureInPictureMode()) return;
+        if (android.os.Build.VERSION.SDK_INT >= 31) return;   // auto-enter does it
+        try { enterPictureInPictureMode(pipParams()); } catch (RuntimeException e) { Log.w(TAG, "pip: " + e); }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean in, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(in, c);
+        Log.i(TAG, in ? "picture-in-picture" : "full screen again");
+        updateTouch();
+        if (!in) ui.post(() -> onConfigurationChanged(getResources().getConfiguration()));
+    }
+
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         Log.i(TAG, "surface " + width + "x" + height);
@@ -1201,6 +1253,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         } catch (Exception ignored) {
         }
         nativeStart(game.getAbsolutePath(), base.getAbsolutePath());
+        updatePip();   // #106: allowed once the game runs
         startRumble(getApplicationContext());
     }
 

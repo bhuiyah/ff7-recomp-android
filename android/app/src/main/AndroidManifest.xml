@@ -56,6 +56,8 @@
             android:process=":game"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density|smallestScreenSize|fontScale|locale|layoutDirection"
             android:launchMode="singleTask" />
         <!-- Swap screens (GitHub #41): the second-screen panels on the main display, the game on
