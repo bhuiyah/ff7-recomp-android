@@ -26,6 +26,7 @@ endif()
 set(FF7_DEPS "${FF7_ROOT}/external/deps")
 add_library(ff7launcher SHARED
   "${FF7_ROOT}/src/android/ff7_launcher_jni.cpp"
+  "${FF7_ROOT}/src/android/mod_trim.cpp"
   "${FF7_ROOT}/src/mods/lzs.c"
   "${FF7_ROOT}/src/mods/iro.cpp"
   "${FF7_ROOT}/src/mods/modinfo.cpp"

@@ -69,6 +69,14 @@ final class ModLibrary {
         // mod.xml not read yet: load(true) left it for the background read (GitHub #57)
         boolean pending;                                   // a file stopped, or a code patch had no effect
 
+        /** Trimmed (ModTrimmer, GitHub #106): the option values its files were cut down to, which
+         *  stay chosen whatever a profile or setup says; null if not trimmed. */
+        Map<String, Integer> locked;
+        void lock(Map<String, Integer> values) {
+            locked = values;
+            if (values != null) { chosen.clear(); chosen.putAll(values); }
+        }
+
         String title() { return name != null && !name.isEmpty() ? name : file; }
         int value(Option o) {
             Integer v = chosen.get(o.id.toLowerCase(Locale.ROOT));
@@ -204,6 +212,7 @@ final class ModLibrary {
             loaded.remove(m);
             loaded.add(at, m);
         }
+        ModTrimmer.lockAll(dir, loaded);
         mods = new java.util.concurrent.CopyOnWriteArrayList<>(loaded);
         readHextStatus();
         return complete;
@@ -608,6 +617,7 @@ final class ModLibrary {
             m.enabled = e.enabled;
             // a setup that sets no options leaves the mod's own; a saved profile has them all
             if (!wasWaiting || !e.chosen.isEmpty()) { m.chosen.clear(); m.chosen.putAll(e.chosen); }
+            if (m.locked != null) m.lock(m.locked);           // trimmed: its options can't change (#106)
             placed.add(m);
         }
         for (Mod m : rest) { m.enabled = false; placed.add(m); }

@@ -717,6 +717,7 @@ public class LauncherActivity extends Activity {
         if (update) note.append(note.length() > 0 ? ", " : "").append("update ").append(catMod.versionText);
         if (!m.options.isEmpty()) note.append(note.length() > 0 ? ", " : "").append(m.options.size()).append(m.options.size() == 1 ? " option" : " options");
         if (catMod == null) note.append(note.length() > 0 ? ", " : "").append("added from a file");
+        if (m.locked != null) note.append(note.length() > 0 ? ", " : "").append("✂ trimmed");
 
         LinearLayout whole = column();
         whole.setPadding(0, dp(2), 0, dp(2));
@@ -830,6 +831,7 @@ public class LauncherActivity extends Activity {
                 .setPositiveButton("Remove", (x, w) -> {
                     ModDownloader.deleteTree(new File(library.dir, m.file));
                     ModDownloader.deleteTree(new File(modCache(), cacheName(m.file)));
+                    ModTrimmer.forget(library.dir, m.file);
                     if (fromCat != null) catalog.forget(fromCat.id);
                     library.load();
                     saveProfile();
@@ -898,6 +900,12 @@ public class LauncherActivity extends Activity {
     private void options(ModLibrary.Mod m) {
         LinearLayout col = column();
         col.setPadding(dp(24), dp(8), dp(24), dp(8));
+        final boolean locked = m.locked != null;
+        if (locked) {
+            col.addView(text("✂ Trimmed: the files for the other choices were deleted to save space, so these options "
+                    + "can't be changed. To change them, remove the mod and install it again.", 14, 0xFFE0C080));
+            col.addView(space(10));
+        }
         for (ModLibrary.Option o : m.options) {
             col.addView(text(o.name, 17, TEXT));
             if (o.description != null && !o.description.isEmpty()) col.addView(text(o.description, 13, DIM));
@@ -915,6 +923,7 @@ public class LauncherActivity extends Activity {
                 cb.setText("On");
                 cb.setTextColor(TEXT);
                 cb.setChecked(m.value(o) != 0);
+                cb.setEnabled(!locked);
                 cb.setOnCheckedChangeListener((b, on) -> {
                     m.chosen.put(o.id.toLowerCase(java.util.Locale.ROOT), on ? 1 : 0);
                     if (fpic != null) loadOptionPreview(m, o.previewFor(on ? 1 : 0), fpic);
@@ -932,6 +941,7 @@ public class LauncherActivity extends Activity {
                         m.chosen.put(o.id.toLowerCase(java.util.Locale.ROOT), val);
                         if (fpic != null) loadOptionPreview(m, o.previewFor(val), fpic);
                     });
+                    rb.setEnabled(!locked);
                     g.addView(rb);
                     if (val == m.value(o)) rb.setChecked(true);
                 }
@@ -943,11 +953,118 @@ public class LauncherActivity extends Activity {
             }
             col.addView(space(12));
         }
-        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(m.title())
                 .setView(scroll(col))
-                .setPositiveButton("Done", (d, w) -> { saveProfile(); refresh(); })
+                .setPositiveButton("Done", (d, w) -> { saveProfile(); refresh(); });
+        if (!locked) b.setNeutralButton("Trim…", (d, w) -> { saveProfile(); refresh(); trimMod(m); });
+        ff(b.show());
+    }
+
+    /** Mod Trimmer (GitHub #106): delete, for good, the mod's files its chosen options never use.
+     *  First what it would remove, then a confirmation, then the trim with a progress bar. */
+    private void trimMod(ModLibrary.Mod m) {
+        if (m.file == null || m.file.isEmpty() || m.file.contains("/")) return;
+        ModCatalog.Installed fromCat = catalog.installedByFile(m.file);
+        ModCatalog.Mod catMod = fromCat == null ? null : catalog.byId(fromCat.id);
+        if (catMod != null && queue.pending(catMod) != null) { toastDialog(m.title() + " is in Downloads; wait for it to finish first."); return; }
+        if (GameBuild.running) { toastDialog("Not now: the game is being built. Wait for the build to finish."); return; }
+        final File modFile = new File(library.dir, m.file);
+        final java.util.Map<String, Integer> values = new java.util.LinkedHashMap<>();
+        for (ModLibrary.Option o : m.options) values.put(o.id.toLowerCase(java.util.Locale.ROOT), m.value(o));
+        AlertDialog wait = ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Checking which of " + m.title() + "'s files your options use…")
+                .setCancelable(false)
                 .show());
+        new Thread(() -> {
+            org.json.JSONObject plan = ModTrimmer.trim(modFile, values, false);
+            runOnUiThread(() -> {
+                wait.dismiss();
+                String err = plan.optString("error", "");
+                long files = plan.optLong("files"), bytes = plan.optLong("bytes");
+                if (!err.isEmpty()) { toastDialog("Nothing to trim: " + err + "."); return; }
+                if (files == 0) {
+                    toastDialog("Nothing to trim: with these options " + m.title() + " uses all of its files"
+                            + " (files that other settings or mods can switch on are always kept).");
+                    return;
+                }
+                StringBuilder msg = new StringBuilder();
+                msg.append("This deletes ").append(files).append(files == 1 ? " file" : " files").append(" (")
+                        .append(ModTrimmer.size(bytes)).append(") from ").append(m.title())
+                        .append(" for good: the files for the option choices you are not using.\n\n");
+                org.json.JSONArray dropped = plan.optJSONArray("dropped");
+                if (dropped != null && dropped.length() > 0) {
+                    msg.append("Folders removed: ");
+                    for (int i = 0; i < dropped.length() && i < 12; i++) msg.append(i > 0 ? ", " : "").append(dropped.optString(i));
+                    if (dropped.length() > 12) msg.append(", and ").append(dropped.length() - 12).append(" more");
+                    msg.append("\n\n");
+                }
+                msg.append("Its options are then locked to what they are now, in every profile. To change them later, "
+                        + "remove the mod and install it again.");
+                if ("iro".equals(plan.optString("kind")))
+                    msg.append("\n\nThe kept part (").append(ModTrimmer.size(plan.optLong("keptBytes")))
+                            .append(") is written as a new file and checked before the old one is replaced, so that much free space is needed for a moment.");
+                ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Trim " + m.title() + "?")
+                        .setMessage(msg.toString())
+                        .setPositiveButton("Trim for good", (d, w) -> runTrim(m, modFile, values))
+                        .setNegativeButton("Cancel", null)
+                        .show());
+            });
+        }, "mod-trim-plan").start();
+    }
+
+    private void runTrim(ModLibrary.Mod m, File modFile, java.util.Map<String, Integer> values) {
+        LinearLayout col = column();
+        col.setPadding(dp(24), dp(16), dp(24), dp(8));
+        TextView label = text("Trimming " + m.title() + "…", 15, TEXT);
+        col.addView(label);
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(1000);
+        col.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        AlertDialog prog = ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setView(col)
+                .setCancelable(false)
+                .setNegativeButton("Cancel", null)
+                .show());
+        prog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(v -> { ModTrimmer.nativeCancel(); label.setText("Stopping…"); });
+        final boolean[] finished = { false };
+        Runnable tick = new Runnable() {
+            @Override public void run() {
+                if (finished[0]) return;
+                long[] p = ModTrimmer.progress();
+                if (p != null && p[1] > 0) bar.setProgress((int) Math.min(1000, p[0] * 1000 / p[1]));
+                bar.postDelayed(this, 250);
+            }
+        };
+        bar.post(tick);
+        new Thread(() -> {
+            org.json.JSONObject r = ModTrimmer.trim(modFile, values, true);
+            String err = r.optString("error", "");
+            boolean folder = "folder".equals(r.optString("kind"));
+            long removed = r.optLong("files");      // a stopped folder trim counts the files it did remove
+            String markErr = null;
+            if ((err.isEmpty() || folder) && removed > 0) {
+                try { ModTrimmer.mark(library.dir, m.file, values, r.optLong("bytes")); }
+                catch (Exception e) { markErr = String.valueOf(e); }
+                ModDownloader.deleteTree(new File(modCache(), cacheName(m.file)));
+            }
+            final String me = markErr;
+            runOnUiThread(() -> {
+                finished[0] = true;
+                prog.dismiss();
+                library.load();
+                saveProfile();
+                ensureConflicts();
+                refresh();
+                if (!err.isEmpty()) toastDialog("Trimming " + m.title() + " stopped: " + err + "."
+                        + (folder && removed > 0 ? " " + removed + " files were already removed (" + ModTrimmer.size(r.optLong("bytes"))
+                           + "), so its options are locked." : " The mod is as it was."));
+                else if (me != null) toastDialog("Trimmed " + m.title() + ", but its options could not be locked: " + me);
+                else toastDialog("Trimmed " + m.title() + ": " + r.optLong("files") + " files removed, "
+                        + ModTrimmer.size(r.optLong("bytes")) + " freed. Its options are locked (✂ on the Mods page).");
+            });
+        }, "mod-trim").start();
     }
 
     /** An option value's picture from inside the mod (GitHub #94), read off the UI thread and
