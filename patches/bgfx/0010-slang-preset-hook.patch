@@ -1,0 +1,80 @@
+--- a/src/renderer_vk.cpp
++++ b/src/renderer_vk.cpp
+@@ -21,6 +21,30 @@
+ 	int (*ff7_fg_present)(const void*, VkResult*) = NULL;
+ 	void (*ff7_fg_swapchain_gone)(void) = NULL;
+ 	uint32_t ff7_fg_images = 0;
++
++	// FF7Recomp (#114): RetroArch shader presets (src/ffnx_port/slang.cpp). When the view
++	// ff7_slang_view starts, the renderer ends its render pass and hands the frame texture
++	// ff7_slang_texture (in SHADER_READ_ONLY) and the main screen's image (in
++	// COLOR_ATTACHMENT) to ff7_slang_record, which records the shader passes.
++	struct Ff7SlangFrame
++	{
++		VkInstance instance;
++		VkPhysicalDevice physical;
++		VkDevice device;
++		VkQueue queue;
++		PFN_vkGetInstanceProcAddr get;
++		VkCommandBuffer cmd;
++		VkImage src;
++		VkFormat srcFormat;
++		uint32_t srcWidth, srcHeight;
++		VkImage dst;
++		VkFormat dstFormat;
++		uint32_t dstWidth, dstHeight;
++		uint32_t framesInFlight;
++	};
++	int (*ff7_slang_record)(const Ff7SlangFrame*) = NULL;
++	uint16_t ff7_slang_view = UINT16_MAX;
++	uint16_t ff7_slang_texture = UINT16_MAX;
+ }
+ #endif // BX_PLATFORM_ANDROID
+ 
+@@ -11250,6 +11274,46 @@
+ 					submitUniformCache(ucs, view);
+ 					submitBlit(bs, view);
+ 
++#if BX_PLATFORM_ANDROID
++					if (view == ::ff7_slang_view
++					&&  NULL != ::ff7_slang_record
++					&&  ::ff7_slang_texture < BGFX_CONFIG_MAX_TEXTURES)
++					{
++						if (beginRenderPass)
++						{
++							vkCmdEndRenderPass(m_commandBuffer);
++							beginRenderPass = false;
++						}
++
++						TextureVK& src = m_textures[::ff7_slang_texture];
++						SwapChainVK& sc = m_backBuffer.m_swapChain;
++						if (VK_NULL_HANDLE != src.m_textureImage
++						&&  VK_NULL_HANDLE != sc.m_swapChain
++						&&  sc.m_sampler.Count <= 1
++						&&  VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL == sc.m_backBufferColorImageLayout[sc.m_backBufferColorIdx])
++						{
++							src.setState(m_commandBuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
++							::Ff7SlangFrame f;
++							f.instance  = m_instance;
++							f.physical  = m_physicalDevice;
++							f.device    = m_device;
++							f.queue     = m_globalQueue;
++							f.get       = vkGetInstanceProcAddr;
++							f.cmd       = m_commandBuffer;
++							f.src       = src.m_textureImage;
++							f.srcFormat = src.m_format;
++							f.srcWidth  = src.m_width;
++							f.srcHeight = src.m_height;
++							f.dst       = sc.m_backBufferColorImage[sc.m_backBufferColorIdx];
++							f.dstFormat = sc.m_sci.imageFormat;
++							f.dstWidth  = sc.m_sci.imageExtent.width;
++							f.dstHeight = sc.m_sci.imageExtent.height;
++							f.framesInFlight = m_maxFrameLatency;
++							::ff7_slang_record(&f);
++						}
++					}
++#endif // BX_PLATFORM_ANDROID
++
+ 					BGFX_VK_PROFILER_END();
+ 					formatViewName(viewName, _render, view, " ");
+ 					BGFX_VK_PROFILER_BEGIN(view, kColorView);

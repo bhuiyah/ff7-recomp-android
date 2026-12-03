@@ -16,6 +16,7 @@
 #include "ffnx_android.h"
 
 void framegen_init();                                                       // framegen.cpp
+void slang_init();                                                          // slang.cpp (#114)
 
 extern "C" void *new_dll_graphics_driver(void *game_object);               // FFNx common.cpp
 extern "C" BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved); // FFNx common.cpp
@@ -27,6 +28,7 @@ extern "C" void ffnx_bridge_register(void) {
 
 extern "C" int ff7_ffnx_attach(void) {
     framegen_init();   // before the renderer starts
+    slang_init();      // RetroArch shader preset, if one is chosen (#114)
     std::fprintf(stderr, "[ffnx] DllMain(DLL_PROCESS_ATTACH)\n");
     BOOL ok = DllMain(FFNX_MODULE, DLL_PROCESS_ATTACH, nullptr);
     ffnx_recomp_report();

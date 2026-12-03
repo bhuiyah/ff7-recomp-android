@@ -42,6 +42,9 @@ ls external/bgfx/.build/win64_vs2022/bin/shadercRelease.exe >/dev/null 2>&1 || b
 [ -d build/shaders ] && [ -n "$(ls build/shaders 2>/dev/null)" ] || bash tools/compile_shaders.sh
 bash tools/stage_apk_assets.sh
 
+step "4b/6 librashader (RetroArch shader presets, #114; needs rustup with aarch64-linux-android)"
+[ -f build/librashader/librashader.so ] || bash tools/build_librashader.sh
+
 step "5/6 the on-device build kit: clang for Android (about 40 minutes, once), the runtime, the lifter"
 bash tools/build_device_kit.sh
 

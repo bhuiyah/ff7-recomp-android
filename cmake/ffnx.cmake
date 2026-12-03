@@ -74,6 +74,7 @@ add_library(ffnx STATIC ${FFNX_SOURCES}
   "${FF7_ROOT}/src/ffnx_port/layout_asserts.cpp"
   "${FF7_ROOT}/src/ffnx_port/framegen.cpp"
   "${FF7_ROOT}/src/ffnx_port/framegen_game.cpp"
+  "${FF7_ROOT}/src/ffnx_port/slang.cpp"   # RetroArch shader presets through librashader (#114)
   # FFNx's patch API with recomp semantics (replaces FFNx's patch.cpp)
   "${FF7_ROOT}/src/ffnx_port/patch_recomp.cpp"
   "${FF7_ROOT}/src/ffnx_port/shader_gles_mods.cpp"

@@ -165,7 +165,9 @@ def main():
     for src, name in [(os.path.join(DEVCLANG, 'llvm'), 'libllvm.so'),
                       (os.path.join(build, 'pyrun'), 'libpyrun.so'),
                       (os.path.join(PYA, 'lib', 'libpython3.14.so'), 'libpython3.14.so'),
-                      (os.path.join(ROOT, 'build', 'capstone-android', 'libcapstone.so'), 'libcapstone.so')]:
+                      (os.path.join(ROOT, 'build', 'capstone-android', 'libcapstone.so'), 'libcapstone.so'),
+                      # RetroArch shader presets (#114), opened by the game with dlopen (tools/build_librashader.sh)
+                      (os.path.join(ROOT, 'build', 'librashader', 'librashader.so'), 'librashader.so')]:
         if not os.path.isfile(src):
             die('missing ' + src)
         shutil.copy2(src, os.path.join(jni, name))
@@ -253,7 +255,8 @@ def main():
     for f in sorted(os.listdir(jni)):
         b = open(os.path.join(jni, f), 'rb').read()
         h.update(b)
-        hl.update(b)
+        if f != 'librashader.so':   # the game's code does not depend on it: an update only relinks
+            hl.update(b)
         if f == 'libllvm.so':
             hc.update(b)
     with zipfile.ZipFile(buf, 'a') as z:

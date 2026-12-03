@@ -2028,6 +2028,8 @@ public class LauncherActivity extends Activity {
         });
         col.addView(crtOpts);
         col.addView(space(16));
+        slangSection(col);
+        col.addView(space(16));
         frameGenSection(col);
         col.addView(space(16));
         ffnxSections(col);
@@ -2636,6 +2638,129 @@ public class LauncherActivity extends Activity {
 
     // ------------------------------------------------------------------- actions
     /** Settings > Display: frame generation with the player's own Lossless Scaling (FF8Recomp #8). */
+    // ---- #114: RetroArch shader presets (SlangShaders, src/ffnx_port/slang.cpp) ----
+
+    private String slangPreset() { return prefs.getString("slang_preset", ""); }
+
+    private void slangSection(LinearLayout col) {
+        col.addView(heading("RetroArch shaders"));
+        col.addView(text("Any RetroArch shader preset (.slangp): CRT-Royale, Guest's CRT shaders, handheld LCDs, upscalers and more, "
+                + "with their own settings. It takes the place of the CRT filter above on the main screen.", 14, DIM));
+        String cur = slangPreset();
+        boolean have = !cur.isEmpty() && new File(SlangShaders.root(install.files), cur).isFile();
+        col.addView(text("Shader: " + (have ? SlangShaders.label(cur) : "none"), 16, TEXT));
+        if (prefs.getInt("renderer", 0) == 1 && have)
+            col.addView(text("It works with the Vulkan renderer only: choose Vulkan above.", 14, DIM));
+        String[] st = SlangShaders.lastStatus(install.files);
+        if (have && st != null && !"on".equals(st[0]))
+            col.addView(text("Last time it did not run (" + st[0] + (st[2].isEmpty() ? "" : ": " + st[2]) + "). The game used its own picture instead.", 14, DIM));
+        boolean pack = SlangShaders.havePack(install.files);
+        col.addView(button(pack || !SlangShaders.presets(install.files).isEmpty() ? "Choose a shader…" : "Download RetroArch shaders (about 40 MB)",
+            v -> { if (pack || !SlangShaders.presets(install.files).isEmpty()) slangChooser(); else slangDownload(); }));
+        if (have) col.addView(small("Shader settings…", v -> slangParams(cur)));
+        if (have) col.addView(small("Turn the shader off", v -> { prefs.edit().putString("slang_preset", "").apply(); show("settings"); }));
+        if (pack) col.addView(small("Download RetroArch shaders again", v -> slangDownload()));
+        col.addView(text("Your own presets work too: copy their folder into Android/data/com.ff7recomp/files/shaders.", 13, DIM));
+    }
+
+    private void slangDownload() {
+        if (busy) return;
+        background(() -> {
+            progress("Downloading RetroArch shaders");
+            String err = SlangShaders.download(install.files, this::progress);
+            runOnUiThread(() -> show("settings"));
+            return err != null ? "Not downloaded: " + err : "RetroArch shaders downloaded. Choose one with Choose a shader.";
+        });
+    }
+
+    private void slangChooser() {
+        final java.util.List<String> all = SlangShaders.presets(install.files);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint("Search (crt, royale, guest, lcd...)");
+        search.setSingleLine(true);
+        box.addView(search);
+        final java.util.List<String> shown = new java.util.ArrayList<>(all);
+        final android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        Runnable fill = () -> {
+            String q = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+            shown.clear();
+            ad.clear();
+            for (String p : all) if (q.isEmpty() || p.toLowerCase(java.util.Locale.ROOT).contains(q)) { shown.add(p); ad.add(SlangShaders.label(p)); }
+        };
+        fill.run();
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setAdapter(ad);
+        box.addView(list, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(360)));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            public void onTextChanged(CharSequence c, int a, int b, int d) {}
+            public void afterTextChanged(android.text.Editable e) { fill.run(); }
+        });
+        final AlertDialog[] dlg = new AlertDialog[1];
+        list.setOnItemClickListener((parent, view, pos, id) -> {
+            if (pos < 0 || pos >= shown.size()) return;
+            prefs.edit().putString("slang_preset", shown.get(pos)).apply();
+            if (dlg[0] != null) dlg[0].dismiss();
+            show("settings");
+        });
+        dlg[0] = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Choose a shader (" + all.size() + ")")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .show();
+        ff(dlg[0]);
+    }
+
+    private void slangParams(String preset) {
+        final java.util.List<SlangShaders.Param> ps = SlangShaders.params(new File(SlangShaders.root(install.files), preset));
+        final java.util.Map<String, Float> changed = SlangShaders.decode(prefs.getString("slang_params:" + preset, ""));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), dp(8));
+        if (ps.isEmpty()) box.addView(text("This shader has no settings.", 15, TEXT));
+        for (SlangShaders.Param p : ps) {
+            final float step = p.step > 0 ? p.step : (p.max - p.min) / 100f;
+            final int steps = step > 0 ? Math.max(1, Math.round((p.max - p.min) / step)) : 1;
+            Float v0 = changed.get(p.name);
+            final float start = v0 != null ? v0 : p.initial;
+            final TextView label = text("", 14, TEXT);
+            final java.util.function.Consumer<Float> show = v -> label.setText((p.desc.isEmpty() ? p.name : p.desc) + ": " + fmt(v));
+            show.accept(start);
+            box.addView(label);
+            android.widget.SeekBar bar = new android.widget.SeekBar(this);
+            bar.setMax(steps);
+            bar.setProgress(Math.round((start - p.min) / (step > 0 ? step : 1)));
+            bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(android.widget.SeekBar b, int x, boolean user) {
+                    if (!user) return;
+                    float v = Math.min(p.max, p.min + x * step);
+                    if (Math.abs(v - p.initial) < step / 2) changed.remove(p.name); else changed.put(p.name, v);
+                    show.accept(v);
+                }
+                public void onStartTrackingTouch(android.widget.SeekBar b) {}
+                public void onStopTrackingTouch(android.widget.SeekBar b) {}
+            });
+            box.addView(bar);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(SlangShaders.label(preset))
+            .setView(sv)
+            .setPositiveButton("Save", (d, w) -> prefs.edit().putString("slang_params:" + preset, SlangShaders.encode(changed)).apply())
+            .setNeutralButton("Defaults", (d, w) -> prefs.edit().remove("slang_params:" + preset).apply())
+            .setNegativeButton("Cancel", null)
+            .show());
+    }
+
+    private static String fmt(float v) {
+        if (v == Math.rint(v)) return String.valueOf((int) v);
+        return String.format(java.util.Locale.ROOT, "%.3f", v).replaceAll("0+$", "");
+    }
+
     private void frameGenSection(LinearLayout col) {
         col.addView(heading("Frame generation"));
         boolean have = FrameGen.dll(install.files).isFile();
@@ -3310,6 +3435,10 @@ public class LauncherActivity extends Activity {
             install.crtStyle = prefs.getInt("crt_style", 0);
             install.crtCurvature = crtCurvature(prefs);
             install.crtVignette = crtVignette(prefs);
+            {   // #114: the RetroArch shader preset, Vulkan only
+                String sp = prefs.getInt("renderer", 0) == 0 ? slangPreset() : "";
+                SlangShaders.write(install.files, sp, SlangShaders.decode(prefs.getString("slang_params:" + sp, "")));
+            }
             install.analogControls = prefs.getBoolean("analog_controls", false);
             install.resolutionScale = prefs.getInt("resolution", 0);
             install.openGl = prefs.getInt("renderer", 0) == 1;

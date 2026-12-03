@@ -668,6 +668,66 @@ EDITS = [
     ('../misc/FFNx.post.ntscj.frag', '\tgl_FragColor = color;\n', CRT_BLOCK + '\tgl_FragColor = color;\n'),
     ('../misc/FFNx.post.frag', 'void main()\n{\n', CRT_FUNCS + 'void main()\n{\n'),         # #114
     ('../misc/FFNx.post.ntscj.frag', 'void main()\n{\n', CRT_FUNCS + 'void main()\n{\n'),   # #114
+    # GitHub #116 (sound mods: the battle swirl sometimes silent or cut short, Knights of the
+    # Round's sounds sometimes muted). SoLoud mixes 16 voices at most and silences the quietest
+    # past that; battle effects (channel 6) keep every earlier voice playing, and with a sound
+    # mod's music, ambience and layered effects the limit is reached. And channel 6 kept each
+    # replaced stream under its sound id, overwriting (leaking) the one already there, so those
+    # voices were never stopped by the game's unload of that sound.
+    ('audio.cpp', '\t\t_engineInitialized = true;\n',
+     '\t\t_engineInitialized = true;\n'
+     '#ifdef FFNX_ANDROID\n'
+     '\t\t_engine.setMaxActiveVoiceCount(64);   // FF7Recomp (#116): 16 by default\n'
+     '#endif\n'),
+    ('audio.cpp', '\t\t\t_sfxEffectsHandler[options->game_id] = options->stream;\n',
+     '#ifdef FFNX_ANDROID\n'
+     '\t\t\t{   // FF7Recomp (#116): one kept stream per sound id, as the game has one buffer per id\n'
+     '\t\t\t\tauto kept = _sfxEffectsHandler.find(options->game_id);\n'
+     '\t\t\t\tif (kept != _sfxEffectsHandler.end() && kept->second != nullptr && kept->second != options->stream) delete kept->second;\n'
+     '\t\t\t}\n'
+     '#endif\n'
+     '\t\t\t_sfxEffectsHandler[options->game_id] = options->stream;\n'),
+    # GitHub #114: RetroArch shader presets through librashader (src/ffnx_port/slang.cpp,
+    # patches/bgfx/0010). After the post pass, an empty view on the main screen hands the game's
+    # frame and the picture's rectangle to the preset (Vulkan only).
+    ('renderer.cpp', 'void Renderer::renderFrame()\n{\n',
+     '#ifdef FFNX_ANDROID\n'
+     'extern "C" int ff7_slang_active(void);   // FF7Recomp (#114): src/ffnx_port/slang.cpp\n'
+     'extern "C" uint16_t ff7_slang_view, ff7_slang_texture;\n'
+     'extern "C" float ff7_slang_rect[4];\n'
+     '#endif\n'
+     'void Renderer::renderFrame()\n{\n'),
+    ('renderer.cpp',
+     '        draw();\n'
+     '\n'
+     '        setBlendMode();\n'
+     '    }\n'
+     '};\n',
+     '        draw();\n'
+     '\n'
+     '        setBlendMode();\n'
+     '    }\n'
+     '#ifdef FFNX_ANDROID\n'
+     '    // FF7Recomp (#114): a RetroArch shader preset draws the frame over the picture\n'
+     '    ff7_slang_view = UINT16_MAX;\n'
+     '    if (ff7_slang_active() && bgfx::getRendererType() == bgfx::RendererType::Vulkan)\n'
+     '    {\n'
+     '        const float ff7rW = widescreen_enabled ? wide_game_width : game_width;\n'
+     '        const float ff7rH = widescreen_enabled ? wide_game_height : game_height;\n'
+     '        ff7_slang_rect[0] = x0 / ff7rW;\n'
+     '        ff7_slang_rect[1] = y0 / ff7rH;\n'
+     '        ff7_slang_rect[2] = (x2 - x0) / ff7rW;\n'
+     '        ff7_slang_rect[3] = (y1 - y0) / ff7rH;\n'
+     '        ff7_slang_texture = frameTexture.idx;\n'
+     '        backendViewId++;\n'
+     '        ff7_slang_view = backendViewId;\n'
+     '        bgfx::setViewFrameBuffer(backendViewId, BGFX_INVALID_HANDLE);\n'
+     '        bgfx::setViewRect(backendViewId, 0, 0, window_size_x, window_size_y);\n'
+     '        bgfx::setViewClear(backendViewId, BGFX_CLEAR_NONE);\n'
+     '        bgfx::touch(backendViewId);\n'
+     '    }\n'
+     '#endif\n'
+     '};\n'),
     # The game's only _beginthread (0x68944F, battle effects such as Climhazzard: GitHub/Reddit
     # reports) starts 0x6893CA, which sets the effect object's state to 2, runs its job
     # ([obj+8]), sets state 3 and ends the thread. The runtime has no guest threads
