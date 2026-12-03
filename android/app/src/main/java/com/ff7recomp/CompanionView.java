@@ -438,6 +438,31 @@ public class CompanionView extends View {
         float deckH = deck ? (nar ? 212 * u : 110 * u) : 0, deckT = deck ? H - pad - deckH : H;
 
         JSONArray layout = state.optJSONArray("layout");
+        if (!battle) bmMore = false;
+        JSONObject bmCompact = battle && battleMenuOn && !bmMore && onHide == null && (layout == null || layout.length() == 0)
+                ? state.optJSONObject("bm") : null;
+        if (bmCompact != null) {
+            // the battle on its own: the turn, the commands and More (the HP is on the top screen)
+            regions = null;
+            fill.setColor(Color.BLACK);
+            c.drawRect(0, 0, W, H, fill);
+            bookBox.setEmpty();
+            hideBox.setEmpty();
+            stripBox.setEmpty();
+            panelBox.setEmpty();
+            for (RectF tb : tabBoxes) tb.setEmpty();
+            for (Button b : buttons) b.box.setEmpty();
+            drawBattleMenu(c, new RectF(pad, pad, W - pad, H - pad), u, bmCompact, true);
+            if (flash != null && System.currentTimeMillis() < flashUntil) {
+                float fw = measure(flash, 36 * u) + 40 * u, fy = H - 40 * u;
+                fill.setShader(null);
+                fill.setColor(0xD0000000);
+                r.set(W / 2 - fw / 2, fy - 44 * u, W / 2 + fw / 2, fy + 14 * u);
+                c.drawRoundRect(r, 12 * u, 12 * u, fill);
+                label(c, flash, W / 2, fy, 36 * u, 0xFFFFE060, Paint.Align.CENTER);
+            }
+            return;
+        }
         if (battle && layout != null && layout.length() > 0) {
             drawBattleWindows(c, W, u, 24 * u, deckT);   // the game's windows on this screen (testing)
         } else {
@@ -452,7 +477,7 @@ public class CompanionView extends View {
             int view = resolveView(mode);
             JSONObject bm = battle && battleMenuOn && tab == 0 ? state.optJSONObject("bm") : null;
             if (bm != null) {
-                drawBattleMenu(c, new RectF(pad, bodyT, W - pad, bodyB), u, bm);
+                drawBattleMenu(c, new RectF(pad, bodyT, W - pad, bodyB), u, bm, false);
             } else {
             bmEnemy = -1;
             boolean party = !wide;
@@ -1231,8 +1256,8 @@ public class CompanionView extends View {
 
     private static native void nativeBattleMenu(int kind, int a, int b);
     private static native void nativeBattleMenuShown();
-    private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6,
-            BM_ENEMY = 100, BM_ENEMY_BACK = 101;
+    private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6, BM_ALL = 7,
+            BM_ENEMY = 100, BM_ENEMY_BACK = 101, BM_GUIDE = 102, BM_MORE = 103;
     private static final String[] ELEMENTS = { "Fire", "Ice", "Lightning", "Earth", "Poison", "Gravity", "Water", "Wind",
                                                "Holy", "Restorative", "Cut", "Hit", "Punch", "Shoot", "Shout", "Hidden" };
     private boolean battleMenuOn = true;
@@ -1240,6 +1265,13 @@ public class CompanionView extends View {
     /** Settings > Screen: the game's own battle windows left off the top screen while the menu is here. */
     private boolean battleMenuHideTop = true;
     void setBattleMenuHideTop(boolean on) { battleMenuHideTop = on; }
+    /** When the battle menu (with the game's windows off the top screen) was last drawn: the top
+     *  screen's BattleHud shows the HP while it is recent. */
+    private static volatile long bmDrawnAt;
+    static boolean battleMenuActive() { return android.os.SystemClock.uptimeMillis() - bmDrawnAt < 700; }
+    /** More: the header, tabs, enemy tiles and touch deck around the battle menu (Close hides them). */
+    private boolean bmMore;
+    private boolean bmCompact;               // the battle menu drawn on its own (no header, tabs or deck)
 
     private static final class Hit {
         final RectF box; final int kind, a, b;
@@ -1258,14 +1290,16 @@ public class CompanionView extends View {
     private float bmDragY0, bmScroll0;
     private Hit bmPressed;
 
+    private static final int DEFEND = 0xFFA83232, SMALL_CMD = 0xFF242C55;
+
     private static int cmdColor(int id) {
         switch (id) {
-        case 1: case 0x18: case 0x19: case 0x1a: case 0x1b: return 0xFFC8322F;   // Attack, Cloud's 2x-Cut etc.
-        case 2: case 0x15: return 0xFF2759C4;                                       // Magic, W-Magic
+        case 1: case 0x18: case 0x19: case 0x1a: case 0x1b: return 0xFF2A3E9E;   // Attack, Cloud's 2x-Cut etc.
+        case 2: case 0x15: return 0xFF2E8A4A;                                       // Magic, W-Magic (magic materia green)
         case 3: case 0x16: return 0xFF6C45C2;                                       // Summon, W-Summon
         case 4: case 0x17: return 0xFFC7841B;                                       // Item, W-Item
         case 0xd: return 0xFF1F7FA8;                                                // E.Skill
-        case 5: case 0x11: return 0xFF2E7D5B;                                       // Steal, Mug
+        case 5: case 0x11: return 0xFF2E6E7A;                                       // Steal, Mug
         case 6: return 0xFF3A6FB0;                                                  // Sense
         default: return 0xFF4A5578;
         }
@@ -1393,17 +1427,21 @@ public class CompanionView extends View {
     }
 
     /** The whole battle screen in the area below the tabs. */
-    private void drawBattleMenu(Canvas c, RectF area, float u, JSONObject bm) {
+    private void drawBattleMenu(Canvas c, RectF area, float u, JSONObject bm, boolean compact) {
         bmShown = true;
+        if (battleMenuHideTop) bmDrawnAt = android.os.SystemClock.uptimeMillis();
+        bmCompact = compact;
         bmArea.set(area);
         bmHits.clear();
+        bmListBox.setEmpty();
         fill.setShader(null);
         final boolean nar = narrow();
         float y = area.top, gap = 10 * u;
 
-        // the enemies: a tile each (name, HP, weaknesses); tap for details
+        // the enemies: a tile each (name, HP, weaknesses); tap for details (More only: the
+        // compact screen leaves the HP to the top screen)
         JSONArray en = state.optJSONArray("enemies");
-        int ne = en == null ? 0 : en.length();
+        int ne = en == null || compact ? 0 : en.length();
         if (ne > 0) {
             int per = nar ? 2 : 3, rows = (ne + per - 1) / per;
             float th = rows > 1 ? 92 * u : 112 * u, tw = (area.width() - gap * (per - 1)) / per;
@@ -1449,14 +1487,30 @@ public class CompanionView extends View {
         RectF strip = new RectF(area.left, y, area.right, y + sh);
         window(c, strip.left, strip.top, strip.right, strip.bottom);
         JSONArray party = state.optJSONArray("party");
-        int np = party == null ? 0 : party.length();
-        float othersW = Math.min(300 * u, strip.width() * 0.34f);
+        int np = party == null || compact ? 0 : party.length();
+        float othersW = compact ? 0 : Math.min(300 * u, strip.width() * 0.34f);
+        if (compact) {                       // the guide's book at the strip's right: one tap in battle
+            float bs = sh - 36 * u, bw = bs * 1.25f;
+            RectF book = new RectF(strip.right - 18 * u - bw, strip.top + 18 * u, strip.right - 18 * u, strip.bottom - 18 * u);
+            if (bmPressed != null && bmPressed.kind == BM_GUIDE) {
+                fill.setColor(0x55FFFFFF);
+                c.drawRoundRect(book, 12 * u, 12 * u, fill);
+            }
+            drawBook(c, book, u);
+            if (guide == null) {
+                float br = 12 * u;
+                fill.setColor(GuideInstaller.busy ? 0xFFE0B020 : 0xFF40B060);
+                c.drawCircle(book.right - br, book.bottom - br, br, fill);
+            }
+            bmHits.add(new Hit(new RectF(book.left - 12 * u, strip.top, strip.right, strip.bottom), BM_GUIDE, 0, 0));
+            othersW = bw + 30 * u;
+        }
         if (me != null && st >= 0) {
             RectF fb = new RectF(strip.left + 14 * u, strip.top + 12 * u, strip.left + 14 * u + (sh - 24 * u) * 0.875f, strip.bottom - 12 * u);
             bmFace(c, me, fb, u);
             float x = fb.right + 18 * u, xr = strip.right - othersW - 20 * u;
             fitLabel(c, me.optString("name") + "'s turn", x, strip.top + 44 * u, 32 * u, xr - x - 200 * u, WHITE, Paint.Align.LEFT);
-            label(c, "HP " + me.optInt("hp") + "  MP " + me.optInt("mp"), xr, strip.top + 44 * u, 24 * u, LABEL, Paint.Align.RIGHT);
+            label(c, compact ? "MP " + me.optInt("mp") : "HP " + me.optInt("hp") + "  MP " + me.optInt("mp"), xr, strip.top + 44 * u, 24 * u, LABEL, Paint.Align.RIGHT);
             int lim = me.optInt("limit");
             boolean ready = lim >= 255;
             label(c, ready ? "LIMIT!" : "Limit", x, strip.top + 88 * u, 24 * u, ready ? 0xFFFFD24A : LABEL, Paint.Align.LEFT);
@@ -1536,26 +1590,35 @@ public class CompanionView extends View {
             bmHits.add(new Hit(b, BM_CMD, 0, 0));
             y += bigH + gap;
         }
-        int per = narrow() ? 2 : 3;
-        int rows = (rest.size() + per - 1) / per;
-        float rowH = rows == 0 ? 0 : Math.min(120 * u, (body.bottom - smallH - gap - y - gap * (rows - 1)) / rows);
+        // the other commands two to a row, Defend (the game's Right past them) last
+        int per = 2, n = rest.size() + 1;
+        int rows = (n + per - 1) / per;
+        float rowH = Math.min(120 * u, (body.bottom - smallH - gap - y - gap * (rows - 1)) / rows);
         float w = (body.width() - gap * (per - 1)) / per;
-        for (int i = 0; i < rest.size(); i++) {
-            JSONObject o = rest.get(i);
+        for (int i = 0; i < n; i++) {
             float x = body.left + (i % per) * (w + gap), ty = y + (i / per) * (rowH + gap);
             RectF b = new RectF(x, ty, x + w, ty + rowH);
+            if (i == n - 1) {
+                bmButton(c, b, DEFEND, false, "Defend", 36 * u, u, st == 3);
+                bmHits.add(new Hit(b, BM_DEFEND, 0, 0));
+                break;
+            }
+            JSONObject o = rest.get(i);
             bmButton(c, b, cmdColor(o.optInt("id")), false, o.optString("n"), 36 * u, u,
                      st == 1 && cc0 == o.optInt("c") && cc1 == o.optInt("r"));
             bmHits.add(new Hit(b, BM_CMD, o.optInt("c"), o.optInt("r")));
         }
-        // Change and Defend (the game's Left / Right past the commands)
-        float by = body.bottom - smallH;
-        RectF ch = new RectF(body.left, by, body.centerX() - gap / 2, body.bottom);
-        RectF df = new RectF(body.centerX() + gap / 2, by, body.right, body.bottom);
-        bmButton(c, ch, 0xFF34405E, false, "Change row", 28 * u, u, st == 2);
-        bmButton(c, df, 0xFF2E5E4B, false, "Defend", 28 * u, u, st == 3);
+        // Back (Cancel), Change row (the game's Left past the commands), More / Close
+        float by = body.bottom - smallH, sw = (body.width() - gap * 2) / 3;
+        RectF bk = new RectF(body.left, by, body.left + sw, body.bottom);
+        RectF ch = new RectF(bk.right + gap, by, bk.right + gap + sw, body.bottom);
+        RectF mo = new RectF(ch.right + gap, by, body.right, body.bottom);
+        bmButton(c, bk, SMALL_CMD, false, "Back", 28 * u, u, false);
+        bmButton(c, ch, SMALL_CMD, false, "Change row", 28 * u, u, st == 2);
+        bmButton(c, mo, SMALL_CMD, false, bmCompact ? "More" : "Close", 28 * u, u, false);
+        bmHits.add(new Hit(bk, BM_BACK, 0, 0));
         bmHits.add(new Hit(ch, BM_CHANGE, 0, 0));
-        bmHits.add(new Hit(df, BM_DEFEND, 0, 0));
+        bmHits.add(new Hit(mo, BM_MORE, 0, 0));
     }
 
     private void drawBmList(Canvas c, RectF body, float u, JSONObject bm, int st) {
@@ -1646,7 +1709,18 @@ public class CompanionView extends View {
         for (int a = 4; a < 10; a++) if ((mask & (1 << a)) != 0 && enemyAt(a) != null) rows.add(new int[] { a });
         for (int a = 0; a < 3; a++) if ((mask & (1 << a)) != 0 && partyAt(a) != null) rows.add(new int[] { a });
         if (rows.isEmpty()) return;
-        float gap = 8 * u, rowH = Math.min(84 * u, (body.bottom - top - gap * (rows.size() - 1)) / rows.size());
+        java.util.Map<Integer, String> labels = BattleHud.enemyLabels(state.optJSONArray("enemies"));
+        float gap = 8 * u;
+        // an action that can switch to everyone on a side (All materia; the game's L1 / R1)
+        int flags = t != null ? t.optInt("flags") : 0, mode = t != null ? t.optInt("mode") : 0;
+        if ((flags & 8) != 0) {
+            boolean enemies = (mode & 3) != 0 ? (mode & 2) != 0 : cur >= 4;   // the side the hand is on
+            RectF b = new RectF(body.left, top, body.right, top + 72 * u);
+            bmButton(c, b, enemies ? 0xFF7A2838 : 0xFF1F5A45, false, enemies ? "All enemies" : "All allies", 32 * u, u, (mode & 3) != 0);
+            bmHits.add(new Hit(b, BM_ALL, 0, 0));
+            top = b.bottom + gap + 6 * u;
+        }
+        float rowH = Math.min(84 * u, (body.bottom - top - gap * (rows.size() - 1)) / rows.size());
         float y = top;
         for (int[] row : rows) {
             int a = row[0];
@@ -1665,13 +1739,19 @@ public class CompanionView extends View {
                 bmFace(c, o, fb, u);
                 x = fb.right + 16 * u;
             }
-            String nm = o.optString("name");
-            if (nm.isEmpty()) nm = "Enemy " + o.optInt("slot");
+            String nm = enemy ? labels.get(o.optInt("slot")) : o.optString("name");
+            if (nm == null || nm.isEmpty()) nm = "Enemy " + o.optInt("slot");
             int hp = o.optInt("hp"), mhp = Math.max(1, o.optInt("mhp"));
-            String hpText = "HP " + grouped(hp) + "/" + grouped(mhp);
-            float hpW = measure(hpText, 24 * u);
-            label(c, hpText, b.right - 18 * u, b.centerY() + 9 * u, 24 * u, 0xFFDDDDDD, Paint.Align.RIGHT);
-            float rx = b.right - 30 * u - hpW;
+            double hf = (double) hp / mhp;
+            // the HP: a bar for an enemy (as on the top screen), the number too for the party
+            float barW = Math.min(260 * u, b.width() * 0.3f), barR = b.right - 22 * u;
+            if (!enemy) {
+                String hpText = "HP " + grouped(hp);
+                label(c, hpText, barR, b.centerY() + 9 * u, 24 * u, hf <= 0.25 ? LOW : 0xFFDDDDDD, Paint.Align.RIGHT);
+                barR -= measure(hpText, 24 * u) + 16 * u;
+            }
+            bar(c, barR - barW, b.centerY() - 5 * u, barW, 10 * u, hf, hf > 0.5 ? 0xFF7AD07A : hf > 0.25 ? 0xFFE0B040 : 0xFFE05050);
+            float rx = barR - barW - 14 * u;
             String eff = enemy ? elementEffect(o, bmPickedElem) : null;
             if (eff != null) {
                 int bg = eff.startsWith("Weak") ? 0xFFFFD24A : eff.equals("Absorbs") ? 0xFF5AD17A : 0xFF9AA0A8;
@@ -1739,6 +1819,12 @@ public class CompanionView extends View {
             Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
             if (h.kind == BM_ENEMY) bmEnemy = bmEnemy == h.a ? -1 : h.a;
             else if (h.kind == BM_ENEMY_BACK) bmEnemy = -1;
+            else if (h.kind == BM_MORE) { bmMore = !bmMore; bmEnemy = -1; if (bmMore) tab = 0; }
+            else if (h.kind == BM_GUIDE) {
+                refreshGuide();              // installed or removed meanwhile
+                if (guide != null) openGuide();
+                else GuideInstaller.start(getContext(), getDisplay() != null ? getDisplay().getDisplayId() : -1);
+            }
             else nativeBattleMenu(h.kind, h.a, h.b);
             invalidate();
             return true;
@@ -1869,6 +1955,7 @@ public class CompanionView extends View {
     private void selectTab(int t) {
         Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         if (t == TABS.length) wide = !wide;          // « / »: the party column
+        else if (t == 0 && tab == 0 && bmMore && battleNow) bmMore = false;   // Auto again: back to the battle on its own
         else tab = t;
         prefs.edit().putInt("tab", tab).putBoolean("wide", wide).apply();
     }
