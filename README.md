@@ -59,7 +59,7 @@ and I would rather you know before you install it.
   keeps its own speed, with your own copy of Lossless Scaling (not included). Off by default; it adds
   some delay.
 - Button swaps (**Settings** → **Controller**): any controller or keyboard button can work as any other.
-- A CRT filter (**Settings** → **Display**): scanlines and a phosphor mask, like an old TV.
+- A CRT filter (**Settings** → **Display**) in four styles: Classic (light scanlines and a stripe mask), Curved TV, Sharp monitor and Soft TV (beams on 240 lines, a shadow mask or aperture grille, after Timothy Lottes' public-domain CRT shader).
 - Renderer (**Settings** → **Display**): Vulkan (default) or OpenGL ES, for GPUs whose Vulkan driver
   has trouble with the game.
 - Portrait on phones (**Settings** → **Screen**): the game at the top; below it the party, location,

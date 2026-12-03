@@ -383,6 +383,7 @@ final class GameInstall {
     boolean steamAchievements;
     boolean openGl;             // Settings > Display > Renderer: OpenGL ES instead of Vulkan
     boolean crtFilter;          // Settings > Display > CRT filter (FFNx crt_filter, an FF7Recomp edit)
+    int crtStyle;               // its style (#114): 0 classic, 1 curved TV, 2 sharp monitor, 3 soft TV (FFNx crt_style)
     boolean analogControls;     // Settings > Controller > Analog stick (FFNx's analogue controls and auto run)
     int resolutionScale;        // Settings > Display > Resolution: 1-4 times the original, 0 automatic
     /** Settings > Sound and Game options (FfnxOptions): changed FFNx.toml keys, over the mods' values. */
@@ -474,6 +475,7 @@ final class GameInstall {
         toml = set(toml, "speedhack_min", turbo ? "2.0" : "1.0");
         toml = set(toml, "show_fps", showFps ? "true" : "false");
         toml = set(toml, "crt_filter", crtFilter ? "true" : "false");
+        toml = set(toml, "crt_style", Integer.toString(crtStyle));
         // FFNx's version and renderer lines: debug text drawn every frame, not worth the work
         toml = set(toml, "show_version", "false");
         toml = set(toml, "show_renderer_backend", "false");
