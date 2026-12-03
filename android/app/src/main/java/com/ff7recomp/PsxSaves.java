@@ -201,7 +201,7 @@ final class PsxSaves {
         pc[dst + 1] = (byte) (crc >> 8);
     }
 
-    private static boolean slotUsed(byte[] pc, int slot) {
+    static boolean slotUsed(byte[] pc, int slot) {
         int at = PC_HEADER + slot * SLOT;
         int ck = (pc[at] & 0xFF) | (pc[at + 1] & 0xFF) << 8;
         if (ck == 0x4D1D) return false;               // the checksum of an empty slot

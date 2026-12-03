@@ -3140,6 +3140,9 @@ public class LauncherActivity extends Activity {
                 + "(Download, for example) first. The saves go into a new save file (Save 2, Save 3… in the game), so "
                 + "none of yours are overwritten.", 13, DIM));
         col.addView(space(10));
+        saveFilesSection(col);
+        col.addView(space(10));
+        col.addView(heading("Save state slots"));
         int cur = states.current();
         for (int n = 1; n <= SaveStates.SLOTS; n++) {
             SaveStates.Slot sl = states.read(n);
@@ -3167,6 +3170,60 @@ public class LauncherActivity extends Activity {
             col.addView(r);
         }
         return scroll(col);
+    }
+
+    /** The game's save files (Save 1-10 in Continue): move one to another number, or delete it. */
+    private void saveFilesSection(LinearLayout col) {
+        final File dir = new File(install.game, "save");
+        col.addView(heading("Save files"));
+        col.addView(text("The save files the game's Continue menu shows (each holds up to 15 saves). Move puts one "
+                + "under another number, swapping the two when that number is in use; Delete removes one (its last "
+                + "deleted copy is kept in save-trash).", 13, DIM));
+        boolean any = false;
+        for (int n = 1; n <= SaveFiles.FILES; n++) {
+            String d = SaveFiles.describe(dir, n);
+            if (d == null) continue;
+            any = true;
+            final int k = n;
+            LinearLayout info = column();
+            info.addView(text("Save " + n, smallScreen ? 16 : 18, TEXT));
+            info.addView(text(d, 13, DIM));
+            ViewGroup bs = buttonRow();
+            bs.addView(small("Move…", v -> moveSaveFile(dir, k)));
+            bs.addView(small("Delete", v -> ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("Delete Save " + k + " (" + d + ")?"
+                            + (cloudSaves() ? " Steam Cloud saves are on: if the cloud has this file, the next sync brings it back." : ""))
+                    .setPositiveButton("Delete", (dl, w) -> {
+                        try { SaveFiles.delete(dir, k, new File(install.files, "save-trash")); }
+                        catch (Exception e) { toastDialog("Could not delete Save " + k + ": " + e.getMessage()); }
+                        refresh();
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .show())));
+            LinearLayout r = details(info, bs);
+            r.setPadding(0, dp(6), 0, dp(6));
+            col.addView(r);
+        }
+        if (!any) col.addView(text("No save files yet.", 14, DIM));
+    }
+
+    private void moveSaveFile(File dir, int from) {
+        String[] items = new String[SaveFiles.FILES - 1];
+        int[] to = new int[items.length];
+        for (int n = 1, i = 0; n <= SaveFiles.FILES; n++) {
+            if (n == from) continue;
+            to[i] = n;
+            items[i++] = "Save " + n + (SaveFiles.file(dir, n).exists() ? "  (swap with it)" : "  (empty)");
+        }
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Move Save " + from + " to")
+                .setItems(items, (d, w) -> {
+                    try { SaveFiles.move(dir, from, to[w]); }
+                    catch (Exception e) { toastDialog("Could not move Save " + from + ": " + e.getMessage()); }
+                    refresh();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
     }
 
     /** Play, resuming save-state slot n (this launch only; the Start setting is unchanged). */
