@@ -1578,13 +1578,23 @@ public class CompanionView extends View {
             if (o == null) continue;
             if (first == null && o.optInt("c") == 0 && o.optInt("r") == 0) first = o; else rest.add(o);
         }
-        float y = body.top;
+        // Sizes from the room there is: the grid's rows share it with Attack (a third taller than
+        // a row), each within reason, and the block sits centred above the bottom row; so a
+        // short command list neither leaves a hole nor turns into huge slabs.
+        int rowsN = (rest.size() + 1 + 1) / 2;
+        smallH = 76 * u;
+        float room = body.height() - smallH - gap * (rowsN + 1) - (first != null ? gap : 0);
+        float unit = room / (rowsN + (first != null ? 1.35f : 0));
+        float gridRowH = Math.max(70 * u, Math.min(170 * u, unit));
+        bigH = first != null ? Math.max(90 * u, Math.min(230 * u, unit * 1.35f)) : 0;
+        float block = (first != null ? bigH + gap : 0) + rowsN * gridRowH + (rowsN - 1) * gap;
+        float y = body.top + Math.max(0, (body.height() - smallH - gap - block) / 2);
         if (st == 1) for (int i = 0; i < cmds.length(); i++) {      // what targeting will say it is for
             JSONObject o = cmds.optJSONObject(i);
             if (o != null && o.optInt("c") == cc0 && o.optInt("r") == cc1) { bmPicked = o.optString("n"); bmPickedElem = 0; }
         }
         if (first != null) {
-            RectF b = new RectF(body.left + body.width() * 0.08f, y, body.right - body.width() * 0.08f, y + bigH);
+            RectF b = new RectF(body.left + body.width() * 0.05f, y, body.right - body.width() * 0.05f, y + bigH);
             int id = first.optInt("id");
             bmButton(c, b, cmdColor(id), id == 0x14, first.optString("n"), 52 * u, u, st == 1 && cc0 == 0 && cc1 == 0);
             bmHits.add(new Hit(b, BM_CMD, 0, 0));
@@ -1593,7 +1603,7 @@ public class CompanionView extends View {
         // the other commands two to a row, Defend (the game's Right past them) last
         int per = 2, n = rest.size() + 1;
         int rows = (n + per - 1) / per;
-        float rowH = Math.min(120 * u, (body.bottom - smallH - gap - y - gap * (rows - 1)) / rows);
+        float rowH = gridRowH;
         float w = (body.width() - gap * (per - 1)) / per;
         for (int i = 0; i < n; i++) {
             float x = body.left + (i % per) * (w + gap), ty = y + (i / per) * (rowH + gap);
