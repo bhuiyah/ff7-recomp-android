@@ -679,11 +679,28 @@ EDITS = [
      '#ifdef FFNX_ANDROID\n'
      '\t\t_engine.setMaxActiveVoiceCount(64);   // FF7Recomp (#116): 16 by default\n'
      '#endif\n'),
+    ('audio.cpp', 'void NxAudioEngine::unloadSFX(int id)\n{\n',
+     '#ifdef FFNX_ANDROID\n'
+     'static std::multimap<int, SoLoud::VGMStream*> ff7_sfx_older;   // FF7Recomp (#116): see playSFX\n'
+     '#endif\n'
+     'void NxAudioEngine::unloadSFX(int id)\n{\n'
+     '#ifdef FFNX_ANDROID\n'
+     '\t{\n'
+     '\t\tauto range = ff7_sfx_older.equal_range(id);\n'
+     '\t\tfor (auto o = range.first; o != range.second; ++o) delete o->second;\n'
+     '\t\tff7_sfx_older.erase(range.first, range.second);\n'
+     '\t}\n'
+     '#endif\n'),
     ('audio.cpp', '\t\t\t_sfxEffectsHandler[options->game_id] = options->stream;\n',
      '#ifdef FFNX_ANDROID\n'
      '\t\t\t{   // FF7Recomp (#116): one kept stream per sound id, as the game has one buffer per id\n'
+     '\t\t\t\t// an older stream of this id may still sound (a long or looped effect): kept until it is\n'
+     '\t\t\t\t// silent or the game unloads the id, instead of being overwritten here and never stopped\n'
      '\t\t\t\tauto kept = _sfxEffectsHandler.find(options->game_id);\n'
-     '\t\t\t\tif (kept != _sfxEffectsHandler.end() && kept->second != nullptr && kept->second != options->stream) delete kept->second;\n'
+     '\t\t\t\tif (kept != _sfxEffectsHandler.end() && kept->second != nullptr && kept->second != options->stream) ff7_sfx_older.emplace(options->game_id, kept->second);\n'
+     '\t\t\t\tfor (auto o = ff7_sfx_older.begin(); o != ff7_sfx_older.end();)\n'
+     '\t\t\t\t\tif (_engine.countAudioSource(*o->second) == 0) { delete o->second; o = ff7_sfx_older.erase(o); }\n'
+     '\t\t\t\t\telse ++o;\n'
      '\t\t\t}\n'
      '#endif\n'
      '\t\t\t_sfxEffectsHandler[options->game_id] = options->stream;\n'),

@@ -59,7 +59,8 @@ and I would rather you know before you install it.
   keeps its own speed, with your own copy of Lossless Scaling (not included). Off by default; it adds
   some delay.
 - Button swaps (**Settings** → **Controller**): any controller or keyboard button can work as any other.
-- A CRT filter (**Settings** → **Display**) in four styles: Classic (light scanlines and a stripe mask), Curved TV, Sharp monitor and Soft TV (beams on 240 lines, a shadow mask or aperture grille, after Timothy Lottes' public-domain CRT shader).
+- A CRT filter (**Settings** → **Display**) in four styles: Classic (light scanlines and a stripe mask), TV, Sharp monitor and Soft TV (beams on 240 lines, a shadow mask or aperture grille, after Timothy Lottes' public-domain CRT shader), each with Curvature and Vignette switches.
+- RetroArch shader presets (**Settings** → **RetroArch shaders**, Vulkan): any `.slangp` (CRT-Royale, Guest's CRT shaders, handheld LCDs, upscalers...), run by [librashader](https://github.com/SnowflakePowered/librashader). The launcher downloads RetroArch's shader pack, lists its presets with a search, and has a slider for each preset parameter; your own presets go in `Android/data/com.ff7recomp/files/shaders`.
 - Renderer (**Settings** → **Display**): Vulkan (default) or OpenGL ES, for GPUs whose Vulkan driver
   has trouble with the game.
 - Portrait on phones (**Settings** → **Screen**): the game at the top; below it the party, location,
@@ -274,6 +275,7 @@ FF7Recomp is GPL-3.0 (it links FFNx). It builds on:
 [bgfx/bx/bimg](https://github.com/bkaradzic/bgfx) (BSD-2), [SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross) (Apache-2.0),
 [7th Heaven](https://github.com/tsunamods-codes/7th-Heaven) (MS-PL; mod formats),
 [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT),
+[librashader](https://github.com/SnowflakePowered/librashader) (MPL-2.0; RetroArch shader presets),
 [lsfg-vk-android](https://github.com/FrankBarretta/lsfg-vk-android) and [volk](https://github.com/zeux/volk) (MIT; frame generation),
 the [LZMA SDK](https://www.7-zip.org/sdk.html) (public domain),
 [FFmpeg](https://ffmpeg.org/) (LGPL).

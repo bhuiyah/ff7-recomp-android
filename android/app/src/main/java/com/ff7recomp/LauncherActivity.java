@@ -2688,7 +2688,15 @@ public class LauncherActivity extends Activity {
             String q = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
             shown.clear();
             ad.clear();
-            for (String p : all) if (q.isEmpty() || p.toLowerCase(java.util.Locale.ROOT).contains(q)) { shown.add(p); ad.add(SlangShaders.label(p)); }
+            // every word typed must be in the shown name ("crt royale", "crt / crt-royale")
+            String[] words = q.isEmpty() ? new String[0] : q.split("[\\s/]+");
+            for (String p : all) {
+                String l = SlangShaders.label(p);
+                String ll = l.toLowerCase(java.util.Locale.ROOT);
+                boolean ok = true;
+                for (String w : words) if (!w.isEmpty() && !ll.contains(w)) { ok = false; break; }
+                if (ok) { shown.add(p); ad.add(l); }
+            }
         };
         fill.run();
         android.widget.ListView list = new android.widget.ListView(this);

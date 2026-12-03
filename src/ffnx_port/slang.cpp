@@ -24,6 +24,7 @@
 
 #define LIBRA_RUNTIME_VULKAN
 #include "../third_party/librashader/librashader.h"
+#undef fopen   // ffnx_prelude.h's guest-path fopen: host paths here (settings.txt, status.txt)
 
 extern "C" {
 struct Ff7SlangFrame {   // patches/bgfx/0010-slang-preset-hook.patch
