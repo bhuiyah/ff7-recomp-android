@@ -1985,9 +1985,9 @@ public class LauncherActivity extends Activity {
         crtStyles.setPadding(dp(32), 0, 0, 0);
         String[][] styles = {
             { "0", "Classic", "Light scanlines and a stripe mask over the sharp picture" },
-            { "1", "Curved TV", "A rounded tube: soft beams on 240 lines, a shadow mask and curved edges" },
-            { "2", "Sharp monitor", "A flat studio monitor: crisp, dark scanlines and an aperture grille" },
-            { "3", "Soft TV", "A blurrier home TV: wide beams, a gentle mask and a slight curve" },
+            { "1", "TV", "Soft beams on 240 lines and a shadow mask" },
+            { "2", "Sharp monitor", "A studio monitor: crisp, dark scanlines and an aperture grille" },
+            { "3", "Soft TV", "A blurrier home TV: wide beams and a gentle mask" },
         };
         int curStyle = prefs.getInt("crt_style", 0);
         for (String[] a : styles) {
@@ -2001,12 +2001,32 @@ public class LauncherActivity extends Activity {
             crtStyles.addView(rb);
             if (v == curStyle) rb.setChecked(true);
         }
-        crtStyles.setVisibility(crt.isChecked() ? View.VISIBLE : View.GONE);
+        // #114 follow-up: curvature and vignette are switches of their own, for every style
+        LinearLayout crtOpts = new LinearLayout(this);
+        crtOpts.setOrientation(LinearLayout.VERTICAL);
+        crtOpts.setPadding(dp(32), dp(4), 0, 0);
+        crtOpts.addView(crtStyles);
+        CheckBox curve = new CheckBox(this);
+        curve.setText("Curvature\nA rounded tube: the picture bulges towards its corners");
+        curve.setTextColor(TEXT);
+        curve.setTextSize(15);
+        curve.setChecked(crtCurvature(prefs));
+        curve.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("crt_curvature", on).apply());
+        crtOpts.addView(curve);
+        CheckBox vignette = new CheckBox(this);
+        vignette.setText("Vignette\nDarker edges and corners");
+        vignette.setTextColor(TEXT);
+        vignette.setTextSize(15);
+        vignette.setChecked(crtVignette(prefs));
+        vignette.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("crt_vignette", on).apply());
+        crtOpts.addView(vignette);
+        crtStyles.setPadding(0, 0, 0, 0);
+        crtOpts.setVisibility(crt.isChecked() ? View.VISIBLE : View.GONE);
         crt.setOnCheckedChangeListener((b, on) -> {
             prefs.edit().putBoolean("crt_filter", on).apply();
-            crtStyles.setVisibility(on ? View.VISIBLE : View.GONE);
+            crtOpts.setVisibility(on ? View.VISIBLE : View.GONE);
         });
-        col.addView(crtStyles);
+        col.addView(crtOpts);
         col.addView(space(16));
         frameGenSection(col);
         col.addView(space(16));
@@ -3288,6 +3308,8 @@ public class LauncherActivity extends Activity {
             FrameGen.write(install.files, prefs.getBoolean("framegen", false) && FrameGen.useful(fps) && FrameGen.dll(install.files).isFile());
             install.crtFilter = prefs.getBoolean("crt_filter", false);
             install.crtStyle = prefs.getInt("crt_style", 0);
+            install.crtCurvature = crtCurvature(prefs);
+            install.crtVignette = crtVignette(prefs);
             install.analogControls = prefs.getBoolean("analog_controls", false);
             install.resolutionScale = prefs.getInt("resolution", 0);
             install.openGl = prefs.getInt("renderer", 0) == 1;
@@ -3342,6 +3364,19 @@ public class LauncherActivity extends Activity {
     /** The frame rate to play at: the setting, except 120 FPS on a screen held at 60 Hz (a refresh-rate
      *  setting, power saving), where the game would draw 60 frames a second of a 120-a-second game and
      *  run at half speed. Then it plays at 60 FPS, and says why. */
+    /** CRT curvature switch (#114 follow-up); until it is set, what the style had in 2.0.16 (TV and Soft TV curved). */
+    static boolean crtCurvature(SharedPreferences p) {
+        if (p.contains("crt_curvature")) return p.getBoolean("crt_curvature", false);
+        int s = p.getInt("crt_style", 0);
+        return s == 1 || s == 3;
+    }
+
+    /** CRT vignette switch (#114 follow-up); until it is set, what the style had in 2.0.16 (Classic's soft vignette). */
+    static boolean crtVignette(SharedPreferences p) {
+        if (p.contains("crt_vignette")) return p.getBoolean("crt_vignette", false);
+        return p.getInt("crt_style", 0) == 0;
+    }
+
     private int playFps() {
         int fps = prefs.getInt("fps", 3);
         if (fps != 4) return fps;
