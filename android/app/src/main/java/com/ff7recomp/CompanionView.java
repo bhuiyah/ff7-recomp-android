@@ -1324,6 +1324,14 @@ public class CompanionView extends View {
         if (lit) bmCursor(c, b, u);
     }
 
+    /** A command place this character doesn't have: a faint outline, so the others stay put. */
+    private void emptySlot(Canvas c, RectF b, float u) {
+        stroke.setColor(0x30FFFFFF);
+        stroke.setStrokeWidth(2 * u);
+        float rad = Math.min(b.height(), b.width()) * 0.22f;
+        c.drawRoundRect(b, rad, rad, stroke);
+    }
+
     /** The game's cursor: a gold outline and the hand, bobbing at the left. */
     private void bmCursor(Canvas c, RectF b, float u) {
         stroke.setColor(0xFFFFD24A);
@@ -1574,16 +1582,28 @@ public class CompanionView extends View {
         float bigH = body.height() * 0.34f, smallH = 64 * u;
         // the first command (Attack, or Limit when it is ready) across the top
         JSONObject first = null;
-        List<JSONObject> rest = new ArrayList<>();
+        // Every button keeps its place from character to character: the game's first column
+        // (Magic, Summon, Item) and Defend have fixed cells, an empty one stays empty (Barret
+        // without Magic), and the rows for the other columns' commands are as many as the
+        // party member with the most needs, so nothing moves when the turn passes.
+        JSONObject[] cell = new JSONObject[4];          // 0 Magic slot, 1 Summon slot, 2 Item slot, 3 Defend
+        List<JSONObject> extra = new ArrayList<>();
         for (int i = 0; i < cmds.length(); i++) {
             JSONObject o = cmds.optJSONObject(i);
             if (o == null) continue;
-            if (first == null && o.optInt("c") == 0 && o.optInt("r") == 0) first = o; else rest.add(o);
+            int oc = o.optInt("c"), orow = o.optInt("r");
+            if (oc == 0 && orow == 0) { if (first == null) first = o; }
+            else if (oc == 0) cell[orow - 1] = o;
+            else extra.add(o);
         }
+        int xRows = (Math.max(extra.size(), bm.optInt("xmax", extra.size())) + 1) / 2;
+        List<JSONObject> rest = new ArrayList<>();
+        rest.add(cell[0]); rest.add(cell[1]); rest.add(cell[2]); rest.add(null);   // null at 3: Defend
+        rest.addAll(extra);
         // Sizes from the room there is: the grid's rows share it with Attack (a third taller than
         // a row), each within reason, and the block sits centred above the bottom row; so a
         // short command list neither leaves a hole nor turns into huge slabs.
-        int rowsN = (rest.size() + 1 + 1) / 2;
+        int rowsN = 2 + xRows;
         smallH = 76 * u;
         float room = body.height() - smallH - gap * (rowsN + 1) - (first != null ? gap : 0);
         float unit = room / (rowsN + (first != null ? 1.35f : 0));
@@ -1602,20 +1622,23 @@ public class CompanionView extends View {
             bmHits.add(new Hit(b, BM_CMD, 0, 0));
             y += bigH + gap;
         }
-        // the other commands two to a row, Defend (the game's Right past them) last
-        int per = 2, n = rest.size() + 1;
-        int rows = (n + per - 1) / per;
+        // Magic | Summon, Item | Defend, then the other columns' commands two to a row
+        int per = 2, n = rest.size();
         float rowH = gridRowH;
         float w = (body.width() - gap * (per - 1)) / per;
         for (int i = 0; i < n; i++) {
             float x = body.left + (i % per) * (w + gap), ty = y + (i / per) * (rowH + gap);
             RectF b = new RectF(x, ty, x + w, ty + rowH);
-            if (i == n - 1) {
+            if (i == 3) {
                 bmButton(c, b, DEFEND, false, "Defend", 36 * u, u, st == 3);
                 bmHits.add(new Hit(b, BM_DEFEND, 0, 0));
-                break;
+                continue;
             }
             JSONObject o = rest.get(i);
+            if (o == null) {                            // a slot this character doesn't have
+                emptySlot(c, b, u);
+                continue;
+            }
             bmButton(c, b, cmdColor(o.optInt("id")), false, o.optString("n"), 36 * u, u,
                      st == 1 && cc0 == o.optInt("c") && cc1 == o.optInt("r"));
             bmHits.add(new Hit(b, BM_CMD, o.optInt("c"), o.optInt("r")));
