@@ -1854,6 +1854,15 @@ public class LauncherActivity extends Activity {
             if (p == curPerf) rb.setChecked(true);
         }
         col.addView(pg);
+        // catch-up frame skipping at normal speed (GitHub #123, #124): its own switch since 2.0.26
+        CheckBox catchUp = new CheckBox(this);
+        catchUp.setText("Skip frames to keep normal speed\nWhen the device can't draw every frame, some are left undrawn so the game "
+                + "keeps its speed. Off: every frame is drawn, and heavy scenes play slower.");
+        catchUp.setTextColor(TEXT);
+        catchUp.setTextSize(16);
+        catchUp.setChecked(prefs.getBoolean("catch_up", true));
+        catchUp.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("catch_up", on).apply());
+        col.addView(catchUp);
         // Game boosters (docs/ROADMAP.md M8): how each game starts; in game the bottom screen's
         // Speed / Battles / Battle+ buttons and FFNx's L3 shortcuts change them.
         col.addView(space(16));
@@ -3517,7 +3526,7 @@ public class LauncherActivity extends Activity {
                                   prefs.getInt("perf", 1) != 2, prefs.getBoolean("save_anywhere", false),
                                   prefs.getInt("gil", 1), prefs.getInt("exp", 1), prefs.getInt("ap", 1),
                                   prefs.getBoolean("autofire", false), prefs.getInt("rumble", 0),
-                                  prefs.getBoolean("always_run", false));
+                                  prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true));
             install.writeCompanion("off");   // battle windows stay on the top screen
             runOnUiThread(() -> startActivity(new Intent(this, GameActivity.class)
                     .putExtra("touch_controls", prefs.getInt("touch_controls", 0))

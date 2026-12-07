@@ -558,7 +558,7 @@ final class GameInstall {
 
     /** files/boosters.txt for src/ffnx_port/boosters.cpp: the game boosters a game starts with. */
     void writeBoosters(String speed, int speedSteps, boolean noEncounters, boolean battlePlus, boolean frameSkip, boolean saveAnywhere, int gil,
-                       int exp, int ap, boolean autofire, int rumble, boolean alwaysRun) throws IOException {
+                       int exp, int ap, boolean autofire, int rumble, boolean alwaysRun, boolean catchUp) throws IOException {
         String s = "speed=" + speed + "\nspeedsteps=" + speedSteps + "\nencounters=" + (noEncounters ? "off" : "on") + "\nbattle=" + (battlePlus ? "on" : "off")
                 + "\nframeskip=" + (frameSkip ? "on" : "off") + "\n"
                 + "saveanywhere=" + (saveAnywhere ? "on" : "off") + "\n"   // src/host/ff7_hext.cpp, at boot
@@ -566,7 +566,8 @@ final class GameInstall {
                 + "exp=" + exp + "\n" + "ap=" + ap + "\n"               // EXP and AP too (src/ffnx_port/boosters.cpp)
                 + "autofire=" + (autofire ? "on" : "off") + "\n"          // battles: confirm held repeats (#33)
                 + "rumble=" + rumble + "\n"                               // 0 off, 1 light, 2 strong (rumble.cpp)
-                + "alwaysrun=" + (alwaysRun ? "on" : "off") + "\n";      // field: moving runs, run button walks (#72)
+                + "alwaysrun=" + (alwaysRun ? "on" : "off") + "\n"       // field: moving runs, run button walks (#72)
+                + "catchup=" + (catchUp ? "on" : "off") + "\n";          // normal speed: skip frames to keep it (#124)
         try (OutputStream o = new FileOutputStream(new File(files, "boosters.txt"))) { o.write(s.getBytes(StandardCharsets.UTF_8)); }
     }
 
