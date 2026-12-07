@@ -173,6 +173,10 @@ final class Storage {
             if (!emptyEnough(to)) throw new IOException(to + " is not empty: pick an empty folder, or create a new one");
         }
         if (from.getAbsolutePath().equals(to.getAbsolutePath())) { remember(c, place, to); return; }
+        String bad = probe(to);   // #120: a card that takes the copy but fails later writes
+        if (bad != null)
+            throw new IOException("this storage can't be written reliably (" + bad + "). Your files stay where they are. "
+                    + "If it's an SD card, try formatting it in Android's settings (as portable storage), or another card.");
         long total = size(from);
         if (to.getUsableSpace() < total + (64L << 20))
             throw new IOException("not enough free space: your files take " + ModDownloader.human(total) + ", "
@@ -190,6 +194,36 @@ final class Storage {
         p.update("Removing the old copy");
         File[] kids = from.listFiles();
         if (kids != null) for (File k : kids) ModDownloader.deleteTree(k);
+    }
+
+    /**
+     * Writes, closes, reads back and deletes a 4 MB file in d: null when all of it works, else
+     * what failed (GitHub #120: on a Retroid Pocket 4 Pro's SD card the move itself went through,
+     * but afterwards writes there failed at close with EPERM and reads with an I/O error, so the
+     * game could not start and no mod could be downloaded).
+     */
+    static String probe(File d) {
+        File f = new File(d, ".ff7recomp-write-test");
+        byte[] buf = new byte[1 << 20];
+        for (int i = 0; i < buf.length; i++) buf[i] = (byte) (i * 31 + 7);
+        try {
+            if (!d.isDirectory() && !d.mkdirs()) return "cannot create " + d;
+            try (OutputStream out = new FileOutputStream(f)) { for (int i = 0; i < 4; i++) out.write(buf); }
+            byte[] back = new byte[buf.length];
+            try (InputStream in = new FileInputStream(f)) {
+                for (int i = 0; i < 4; i++) {
+                    int got = 0;
+                    while (got < back.length) { int n = in.read(back, got, back.length - got); if (n <= 0) break; got += n; }
+                    if (got != back.length || !java.util.Arrays.equals(back, buf)) return "the test file read back wrong";
+                }
+            }
+            if (!f.delete()) return "cannot delete the test file";
+            return null;
+        } catch (IOException | RuntimeException e) {
+            f.delete();
+            String m = e.getMessage();
+            return m != null ? m : e.getClass().getSimpleName();
+        }
     }
 
     private static void remember(Context c, int place, File custom) {

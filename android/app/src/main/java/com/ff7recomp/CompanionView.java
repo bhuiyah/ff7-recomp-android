@@ -1256,6 +1256,7 @@ public class CompanionView extends View {
 
     private static native void nativeBattleMenu(int kind, int a, int b);
     private static native void nativeBattleMenuShown();
+    private static native void nativeBattleMenuLayout(int per);   // the D-pad follows this list's layout
     private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6, BM_ALL = 7,
             BM_ENEMY = 100, BM_ENEMY_BACK = 101, BM_GUIDE = 102, BM_MORE = 103;
     private static final String[] ELEMENTS = { "Fire", "Ice", "Lightning", "Earth", "Poison", "Gravity", "Water", "Wind",
@@ -1544,6 +1545,7 @@ public class CompanionView extends View {
 
         if (bmEnemy >= 0) { drawEnemyDetail(c, body, u, enemyAt(bmEnemy + 3)); return; }
         if (me == null || st < 0) return;
+        try { nativeBattleMenuLayout(narrow() ? 1 : 2); } catch (UnsatisfiedLinkError ignored) {}   // as drawBmList lays it out
         switch (st) {
         case 1: case 2: case 3: drawCommands(c, body, u, bm, st); break;
         case 0: drawTargets(c, body, u, bm); break;

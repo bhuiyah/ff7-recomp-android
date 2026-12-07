@@ -192,6 +192,7 @@ extern "C" uint32_t hle_first_hwnd(void);
 
 extern "C" void ff7_platform_pad_autofire(int on) { g_autofire.store(on != 0); }
 
+extern "C" unsigned short ff7_bm_filter_pad(unsigned short buttons) __attribute__((weak));
 extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     if (index != 0) return 0;          // the Thor's built-in controls (and any paired pad) are pad 0
     std::lock_guard<std::mutex> lk(g_pad_lock);
@@ -210,6 +211,8 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     } else {
         g_fire_held = false;
     }
+    // the bottom screen's battle menu: the real D-pad follows its layout (src/ffnx_port/battle_menu.cpp)
+    if (ff7_bm_filter_pad) out->buttons = ff7_bm_filter_pad(out->buttons);
     // the launcher's presses mean menu / OK / cancel: on the buttons the game now has for them (#34)
     if (g_inject) {
         const unsigned short to = ff7_pad_remap(g_inject, (const volatile uint32_t *)(uintptr_t)FF7_PAD_MAP);
@@ -247,6 +250,14 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
         if (hwnd) hle_post_message(hwnd, 0x0010u /* WM_CLOSE */, 0, 0);
     }
     return 1;
+}
+
+// the screen's measured refresh rate (GameActivity, once a second); 0 until measured
+float ff7r_display_hz = 0.0f;
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ff7recomp_GameActivity_nativeDisplayHz(JNIEnv *, jclass, jint hz) {
+    ff7r_display_hz = (float)hz;
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -427,6 +438,13 @@ Java_com_ff7recomp_CompanionView_nativeBattleBack(JNIEnv *, jclass) {
 // the touch battle menu (src/ffnx_port/battle_menu.cpp): steer the game's cursor to a tapped
 // command (1), Change (2), Defend (3), list entry (4), target (5), or Back (6)
 extern "C" void ff7_bm_tap(int kind, int a, int b) __attribute__((weak));
+
+extern "C" void ff7_bm_layout(int per) __attribute__((weak));
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_ff7recomp_CompanionView_nativeBattleMenuLayout(JNIEnv *, jclass, jint per) {
+    if (ff7_bm_layout) ff7_bm_layout(per);
+}
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_ff7recomp_CompanionView_nativeBattleMenu(JNIEnv *, jclass, jint kind, jint a, jint b) {

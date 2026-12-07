@@ -35,7 +35,7 @@ import java.io.File;
  * quitting it lands back here and Play can start a fresh one.
  */
 public class LauncherActivity extends Activity {
-    private static final int PICK_GAME = 1, PICK_IRO = 2, PICK_FOLDER = 3, PICK_PSX = 4, PICK_STORAGE = 5, PICK_LOSSLESS = 6;
+    private static final int PICK_GAME = 1, PICK_IRO = 2, PICK_FOLDER = 3, PICK_PSX = 4, PICK_STORAGE = 5, PICK_LOSSLESS = 6, PICK_SHORTCUT_ICON = 7;
     /** Settings > Storage > Custom folder sent the player to grant All files access: pick the folder when they are back. */
     private boolean wantStorageFolder;
 
@@ -63,6 +63,7 @@ public class LauncherActivity extends Activity {
     private DownloadQueue queue;
     // one catalog / downloader / queue per process: downloads outlive a recreated activity
     private static ModCatalog sCatalog;
+    private static boolean sQuickLaunched;   // #118: Quick Launch already started the game in this app process
     private static ModDownloader sDownloader;
     private static DownloadQueue sQueue;
     private Button downloadsButton;
@@ -72,6 +73,10 @@ public class LauncherActivity extends Activity {
      *  scrolls, a tap scrolls to its heading). */
     private LinearLayout settingsToc, settingsSide, mainMenu;
     private ScrollView sideScroll;
+    // #117: portrait launcher (Settings > Display > Launcher rotation): the menu across the top
+    private LinearLayout launcherRoot, launcherSide, launcherRight;
+    private android.widget.HorizontalScrollView sideScrollH;
+    private boolean launcherPortrait;
     private Button settingsBack;
     private String pageBeforeSettings = "mods";    // where Back from Settings goes
     private java.util.List<TextView> tocHeadings;  // heading() adds to it while settingsPage() runs
@@ -328,6 +333,7 @@ public class LauncherActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
 
         LinearLayout side = new LinearLayout(this);
+        launcherSide = side;
         side.setOrientation(LinearLayout.VERTICAL);
         side.setPadding(0, 0, smallScreen ? dp(8) : dp(14), 0);
         TextView title = text("FINAL FANTASY VII", smallScreen ? 13 : 17, TEXT);
@@ -382,9 +388,12 @@ public class LauncherActivity extends Activity {
         sideScroll.setVerticalScrollBarEnabled(false);
         sideScroll.addView(side);
         root.addView(sideScroll, new LinearLayout.LayoutParams(dp(smallScreen ? 160 : 214), ViewGroup.LayoutParams.MATCH_PARENT));
+        launcherPortrait = false;                // as built: landscape (arrangeLauncher turns it for portrait)
 
         // right: the info bar (FF7's one-line help window) over the page's window
         LinearLayout right = column();
+        launcherRight = right;
+        launcherRoot = root;
         status = text("", smallScreen ? 12 : 14, TEXT);
         status.setBackground(window(WIN_TOP, WIN_BOTTOM, 8));
         status.setPadding(dp(smallScreen ? 10 : 16), dp(smallScreen ? 4 : 8), dp(smallScreen ? 10 : 16), dp(smallScreen ? 4 : 8));
@@ -407,7 +416,18 @@ public class LauncherActivity extends Activity {
         theme(root);
         cursorOnFocus(getWindow().getDecorView());
         hideSystemBars();
+        applyLauncherRotation();
+        arrangeLauncher(getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT);
         show(ready() ? "mods" : "game");
+        // #118 Quick Launch: Play once when the app is opened from the home screen (not when the
+        // launcher is rebuilt, or the game is left back to it)
+        Intent li = getIntent();
+        if (state == null) openProfileShortcut(li);   // #119
+        if (state == null && !sQuickLaunched && prefs.getBoolean("quick_launch", false) && li != null
+                && Intent.ACTION_MAIN.equals(li.getAction()) && !li.getBooleanExtra(TestControl.EXTRA_PLAY, false)) {
+            sQuickLaunched = true;
+            ticker.postDelayed(() -> { if (!busy && install.hasGame() && ready() && TestControl.gamePid(this) <= 0) play(); }, 300);
+        }
         // catalogs older than a day are fetched quietly in the background (as 7th Heaven does)
         new Thread(() -> { catalog.refresh(false); setups.refresh(); runOnUiThread(this::refresh); }).start();
         playButton.requestFocus();
@@ -464,6 +484,7 @@ public class LauncherActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        openProfileShortcut(intent);   // #119
     }
 
     /** TestControl's PLAY (adb): press Play once the launcher is ready, with its Start override. */
@@ -2176,6 +2197,28 @@ public class LauncherActivity extends Activity {
             if (v == curLock) rb.setChecked(true);
         }
         col.addView(lockGroup);
+        // GitHub #117: the launcher itself in portrait too (tablets held upright)
+        TextView lrLabel = text("Launcher rotation", 16, TEXT);
+        lrLabel.setPadding(0, Math.round(8 * getResources().getDisplayMetrics().density), 0, 0);
+        col.addView(lrLabel);
+        col.addView(text("Follow the device: this launcher turns with the device, in portrait as well (the menu goes "
+                + "across the top). It follows Android's own rotation lock.", 13, DIM));
+        RadioGroup lrGroup = new RadioGroup(this);
+        lrGroup.setOrientation(RadioGroup.HORIZONTAL);
+        String[] lrs = { "Landscape", "Follow the device" };
+        boolean lrCur = prefs.getBoolean("launcher_rotate", false);
+        for (int i = 0; i < lrs.length; i++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            rb.setText(lrs[i]);
+            rb.setTextColor(TEXT);
+            rb.setTextSize(16);
+            final boolean v = i == 1;
+            rb.setOnClickListener(x -> { prefs.edit().putBoolean("launcher_rotate", v).apply(); applyLauncherRotation(); });
+            lrGroup.addView(rb);
+            if (v == lrCur) rb.setChecked(true);
+        }
+        col.addView(lrGroup);
         col.addView(space(16));
         col.addView(heading("On-screen controls"));
         RadioGroup tc = new RadioGroup(this);
@@ -2307,6 +2350,17 @@ public class LauncherActivity extends Activity {
         }
         col.addView(st);
         col.addView(text("Any button stops the automatic start.", 14, DIM));
+        col.addView(space(10));
+        // GitHub #118: open the game itself, not this launcher
+        CheckBox ql = new CheckBox(this);
+        ql.setText("Quick Launch: opening FF7Recomp starts the game right away");
+        ql.setTextSize(16);
+        ql.setTextColor(TEXT);
+        ql.setChecked(prefs.getBoolean("quick_launch", false));
+        ql.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("quick_launch", on).apply());
+        col.addView(ql);
+        col.addView(text("From the next time you open the app. Hold Select+Start in the game and choose Leave to get "
+                + "to this launcher; it doesn't start the game again until the app is opened anew.", 14, DIM));
         col.addView(space(16));
         col.addView(text("In game: press Start during a movie to skip it. Select+L1 / Select+R1 save and load the game's whole state, "
                 + "Select+Left / Right change the slot. Hold Select+Start to leave the game.", 14, DIM));
@@ -2825,6 +2879,7 @@ public class LauncherActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null) return;
         if (req == PICK_STORAGE) { pickedStorageFolder(data.getData()); return; }
+        if (req == PICK_SHORTCUT_ICON) { pinShortcut(shortcutProfile, data.getData()); return; }
         if (req == PICK_GAME) {
             // JobService (#53): the import goes on in the background, and Continue after a stop
             // needs the folder again, so the permission is kept until the import ends
@@ -3645,6 +3700,7 @@ public class LauncherActivity extends Activity {
         r.addView(small("Rename…", v -> renameProfileDialog(active)));
         if (names.size() > 1) r.addView(small("Delete…", v -> deleteProfileDialog()));
         r.addView(small("Share…", v -> shareProfileDialog()));
+        r.addView(small("Home shortcut…", v -> shortcutDialog(active)));   // #119
         r.addView(small("Ready-made setups…", v -> {
             catCategory = null;
             catInstalledOnly = catLatest = catUpdates = catCommunity = false;
@@ -3673,6 +3729,88 @@ public class LauncherActivity extends Activity {
             }
         }
         return box;
+    }
+
+    // ---- #119: a home-screen shortcut per mod profile: it switches to that profile and plays ----
+    private static final String EXTRA_PROFILE = "play_profile";
+    private String shortcutProfile;
+
+    private void shortcutDialog(String profile) {
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm == null || !sm.isRequestPinShortcutSupported()) {
+            toastDialog("Your home screen app doesn't take shortcuts from apps.");
+            return;
+        }
+        shortcutProfile = profile;
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Home shortcut for “" + profile + "”")
+                .setMessage("A shortcut on your home screen that switches to this profile and starts the game, "
+                        + "without the launcher. Its icon:")
+                .setPositiveButton("FF7Recomp's icon", (d, w) -> pinShortcut(profile, null))
+                .setNeutralButton("Pick an image…", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+                    try { startActivityForResult(i, PICK_SHORTCUT_ICON); }
+                    catch (Exception e) { toastDialog("No app here can pick an image."); }
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
+    private void pinShortcut(String profile, android.net.Uri image) {
+        if (profile == null) return;
+        android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+        if (sm == null) return;
+        android.graphics.drawable.Icon icon = android.graphics.drawable.Icon.createWithResource(this, getApplicationInfo().icon);
+        if (image != null) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(image)) {
+                android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeStream(in);
+                if (b == null) throw new java.io.IOException("not an image");
+                int side = Math.min(b.getWidth(), b.getHeight());     // the middle square, 256 px
+                android.graphics.Bitmap sq = android.graphics.Bitmap.createBitmap(b, (b.getWidth() - side) / 2, (b.getHeight() - side) / 2, side, side);
+                icon = android.graphics.drawable.Icon.createWithBitmap(android.graphics.Bitmap.createScaledBitmap(sq, 256, 256, true));
+            } catch (Exception e) {
+                toastDialog("Could not use that image: " + e.getMessage());
+                return;
+            }
+        }
+        Intent open = new Intent(this, LauncherActivity.class)
+                .setAction(Intent.ACTION_VIEW)
+                .putExtra(EXTRA_PROFILE, profile)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        android.content.pm.ShortcutInfo info = new android.content.pm.ShortcutInfo.Builder(this, "profile:" + profile.toLowerCase(java.util.Locale.ROOT))
+                .setShortLabel(profile.length() > 25 ? profile.substring(0, 25) : profile)
+                .setLongLabel("FF7: " + profile)
+                .setIcon(icon)
+                .setIntent(open)
+                .build();
+        try {
+            if (!sm.requestPinShortcut(info, null)) toastDialog("Your home screen app refused the shortcut.");
+        } catch (Exception e) {
+            toastDialog("Could not add the shortcut: " + e.getMessage());
+        }
+    }
+
+    /** Opened from a profile shortcut: switch to the profile and press Play once ready. */
+    private void openProfileShortcut(Intent i) {
+        if (i == null) return;
+        String name = i.getStringExtra(EXTRA_PROFILE);
+        if (name == null) return;
+        i.removeExtra(EXTRA_PROFILE);
+        sQuickLaunched = true;   // not again by Quick Launch
+        String found = null;
+        for (String n : library.profileNames()) if (n.equalsIgnoreCase(name)) found = n;
+        if (found == null) { toastDialog("There is no profile called “" + name + "” any more. Delete the shortcut, or make a new one."); return; }
+        if (!found.equalsIgnoreCase(library.activeProfile())) switchTo(found);
+        playWhenReady(0);
+    }
+
+    private void playWhenReady(int tries) {
+        if (TestControl.gamePid(this) > 0) return;          // already playing
+        if (busy || !install.hasGame() || !ready()) {
+            if (tries < 40) ticker.postDelayed(() -> playWhenReady(tries + 1), 250);
+            return;
+        }
+        play();
     }
 
     private void switchProfileDialog() {
@@ -4336,6 +4474,60 @@ public class LauncherActivity extends Activity {
 
     /** A command in the menu window: plain text, the glove cursor points at it. which: the page
      *  it shows, or null for Play. */
+    /** Settings > Display > Launcher rotation (#117): landscape only, or with the device (and
+     *  Android's own rotation lock). */
+    private void applyLauncherRotation() {
+        setRequestedOrientation(prefs.getBoolean("launcher_rotate", false)
+                ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        arrangeLauncher(c.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT);
+    }
+
+    /** Landscape: the menu column on the left of the page. Portrait (#117): the menu as a row
+     *  across the top (scrolling sideways), the page below it. */
+    private void arrangeLauncher(boolean portrait) {
+        if (launcherRoot == null) return;
+        if (portrait == launcherPortrait && launcherRoot.getChildCount() > 0) return;
+        launcherPortrait = portrait;
+        launcherRoot.removeAllViews();
+        if (launcherSide.getParent() != null) ((ViewGroup) launcherSide.getParent()).removeView(launcherSide);
+        for (LinearLayout r : new LinearLayout[] { mainMenu, settingsSide, settingsToc }) {
+            r.setOrientation(portrait ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            for (int i = 0; i < r.getChildCount(); i++) {
+                View v = r.getChildAt(i);
+                ViewGroup.LayoutParams lp = v.getLayoutParams();
+                if (lp == null) continue;
+                lp.width = portrait ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
+                v.setLayoutParams(lp);
+            }
+        }
+        int menuW = portrait ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(smallScreen ? 152 : 200);
+        for (LinearLayout r : new LinearLayout[] { mainMenu, settingsSide }) {
+            ViewGroup.LayoutParams lp = r.getLayoutParams();
+            if (lp != null) { lp.width = menuW; r.setLayoutParams(lp); }
+        }
+        launcherSide.setPadding(0, 0, portrait ? 0 : (smallScreen ? dp(8) : dp(14)), portrait ? (smallScreen ? dp(6) : dp(10)) : 0);
+        launcherRoot.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        if (portrait) {
+            if (sideScrollH == null) {
+                sideScrollH = new android.widget.HorizontalScrollView(this);
+                sideScrollH.setHorizontalScrollBarEnabled(false);
+            }
+            sideScrollH.addView(launcherSide);
+            launcherRoot.addView(sideScrollH, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            launcherRoot.addView(launcherRight, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        } else {
+            sideScroll.addView(launcherSide);
+            launcherRoot.addView(sideScroll, new LinearLayout.LayoutParams(dp(smallScreen ? 160 : 214), ViewGroup.LayoutParams.MATCH_PARENT));
+            launcherRoot.addView(launcherRight, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        }
+    }
+
     private Button menuItem(String label, String which) {
         Button b = new Button(this);
         b.setText(label);

@@ -25,10 +25,13 @@
 //             targeting mode (0 one, 1 the whole party, 2 all enemies; | 4 everyone), 0xDC3C60 u16
 //             the actors that can be chosen, 0xDC3C84 u16 the action's target flags (8: L1 / R1
 //             switch between one and all, 0x6E6B0E; 4: starts on all, 0x40: everyone)
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "common.h"
 #include "globals.h"
 #include "ff7.h"
@@ -46,6 +49,8 @@ constexpr uint32_t k_rec = 0xDBA498, k_rec_stride = 0x440;
 constexpr uint32_t k_cur = 0xDC20A0, k_cur_stride = 0x700;
 constexpr uint32_t k_items = 0x9AC354;
 constexpr uint32_t k_tgt_actor = 0xDC3C9C, k_tgt_mode = 0xDC3C90, k_tgt_mask = 0xDC3C60, k_tgt_flags = 0xDC3C84;
+constexpr uint32_t k_tgt_index = 0xDC3C98;   // the targeting code's moving index, copied to k_tgt_actor
+constexpr uint32_t k_tgt_start = 0xDC3C94;   // where the set-up starts it (copied to k_tgt_index)
 
 template <class T> T rd(uint32_t a) { T v; std::memcpy(&v, (const void *)(uintptr_t)a, sizeof v); return v; }
 
@@ -117,6 +122,7 @@ struct Steer {
     int fin_st = 0, fin_slot = 0, fin_tries = 0;
     int target_last = -1, target_prev = -1, target_loop = 0, same = 0, turns = 0, toggles = 0;
     unsigned short dir = 0;
+    bool move_only = false;    // the D-pad's moves (ff7_bm_filter_pad): no OK at the goal
 } g;
 
 void press(unsigned short b, bool fin) {
@@ -284,6 +290,7 @@ extern "C" void ff7_bm_tick() {
         if (row > want_row) { press(PAD_UP, false); return; }
         if ((int)c.col < want_col) { press(PAD_RIGHT, false); return; }
         if ((int)c.col > want_col) { press(PAD_LEFT, false); return; }
+        if (s.move_only) { s.goal = G_NONE; return; }
         press(PAD_OK, true);
         return;
     }
@@ -309,7 +316,7 @@ extern "C" void ff7_bm_tick() {
             return;
         }
         const int cur = rd<uint8_t>(k_tgt_actor);
-        if (cur == s.a) { press(PAD_OK, true); return; }
+        if (cur == s.a) { if (s.move_only) { s.goal = G_NONE; return; } press(PAD_OK, true); return; }
         if (s.dir == 0) {
             const bool want_party = s.a < 4, on_party = cur < 4;
             s.dir = want_party != on_party ? PAD_RIGHT : s.a > cur ? PAD_DOWN : PAD_UP;
@@ -341,4 +348,133 @@ extern "C" void ff7_bm_tick() {
     default:
         s.goal = G_NONE;
     }
+}
+
+// ---- the D-pad in the bottom screen's battle menu ----------------------------------------
+// With the battle menu on the bottom screen, the D-pad moved the game's own cursor, laid out
+// as the game draws it on the top screen: the target hand by where everyone stands (Down could
+// send it to the party's side, out of sight with the top screen's layout) and the spell list in
+// the game's three columns with empty places kept, while the bottom screen lists the targets
+// top to bottom and only the spells there are, one or two to a row. The cursor seemed to jump
+// around (the maintainer, 2.0.21, Thunder). While the bottom screen draws the battle menu, the
+// D-pad in a target or list choice now moves through the bottom screen's own order, and the
+// game's cursor is steered there (as a tap is, without the OK). Left / Right still switch the
+// target side as in the game; the command menu keeps the game's layout (the same on both).
+namespace {
+std::atomic<long long> g_layout_ms{0};   // when the bottom screen last drew the battle menu
+std::atomic<int> g_layout_per{2};        // its list entries per row
+
+long long now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The list entries that exist, in the game's places (the bottom screen draws only these).
+std::vector<int> shown_entries(int st, int slot) {
+    std::vector<int> v;
+    const uint32_t rec = k_rec + k_rec_stride * (uint32_t)slot;
+    if (st == 5) {
+        for (int i = 0; i < 320; i++) if (rd<uint16_t>(k_items + 6 * i) != 0xFFFF) v.push_back(i);
+    } else if (st == 0x18) {
+        for (int i = 0; i < 8; i++) {
+            const uint8_t l = rd<uint8_t>(rec + 0xAC + i);
+            if (l == 0x7F || l == 0xFF) break;
+            v.push_back(i);
+        }
+    } else if (st == 4 || st == 6 || st == 7) {
+        const uint32_t base = st == 6 ? 0x108 : st == 7 ? 0x2C8 : 0x348;
+        const int n = st == 6 ? 56 : st == 7 ? 16 : 24;
+        for (int i = 0; i < n; i++) if (rd<uint8_t>(rec + base + 8 * i) != 0xFF) v.push_back(i);
+    }
+    return v;
+}
+
+void move_in_list(int st, int slot, unsigned short dir) {
+    uint32_t block;
+    if (!list_block(st, &block)) return;
+    const std::vector<int> v = shown_entries(st, slot);
+    if (v.empty()) return;
+    int at;
+    if (g.goal == G_LIST && g.move_only && g.state == st) at = g.a;   // presses add up while it steers
+    else {
+        const Cursor c = cursor(slot, block);
+        const int cols = c.cols ? (int)c.cols : 1;
+        at = (int)(c.top + c.row) * cols + (int)c.col;
+    }
+    int k = 0;
+    while (k + 1 < (int)v.size() && v[k] < at) k++;                   // an empty place: the next entry
+    const int per = g_layout_per.load() >= 2 ? 2 : 1;
+    int to = k;
+    if (dir & PAD_DOWN) to = k + per;
+    else if (dir & PAD_UP) to = k - per;
+    else if (dir & PAD_RIGHT) to = per == 2 && (k % 2) == 0 ? k + 1 : k;
+    else if (dir & PAD_LEFT) to = per == 2 && (k % 2) == 1 ? k - 1 : k;
+    if (to < 0 || to >= (int)v.size()) return;                         // the ends stay put
+    Steer s;
+    s.goal = G_LIST; s.a = v[to]; s.state = st; s.move_only = true;
+    g = s;
+}
+
+void move_target(unsigned short dir) {
+    const uint16_t mask = rd<uint16_t>(k_tgt_mask);
+    std::vector<int> order;                                            // as the bottom screen lists them
+    for (int a = 4; a < 10; a++) if (mask & (1u << a)) order.push_back(a);
+    for (int a = 0; a < 3; a++) if (mask & (1u << a)) order.push_back(a);
+    if (order.empty()) return;
+    const int cur = rd<uint8_t>(k_tgt_actor);
+    int k = 0;
+    while (k < (int)order.size() && order[k] != cur) k++;
+    if (k == (int)order.size()) k = 0;
+    const int to = (dir & PAD_DOWN) ? k + 1 : k - 1;
+    if (to < 0 || to >= (int)order.size()) return;
+    // Set as the game's own moves do (the targeting code, 0x6E6A2B / 0x6E6AF1): the moving index
+    // 0xDC3C98, then the hand's actor 0xDC3C9C. Steering by presses instead searched the
+    // directions and the hand wandered over the others first (the maintainer: "aiming is not
+    // working well"). A tap still steers.
+    if (g.goal == G_TARGET) g.goal = G_NONE;
+    // 0xDC3C94 too: the targeting's set-up (0x6E5DC0) copies it to 0xDC3C98 and 0xDC3C9C, and
+    // without it the hand was back on the old target the next frame (seen on the Thor)
+    *(volatile uint8_t *)(uintptr_t)k_tgt_start = (uint8_t)order[to];
+    *(volatile uint8_t *)(uintptr_t)k_tgt_index = (uint8_t)order[to];
+    *(volatile uint8_t *)(uintptr_t)k_tgt_actor = (uint8_t)order[to];
+}
+}  // namespace
+
+// From CompanionView each time it draws the battle menu: its list entries per row.
+extern "C" void ff7_bm_layout(int per) { g_layout_per.store(per); g_layout_ms.store(now_ms()); }
+
+// The real pad's buttons on their way to the game (src/android/ff7_android_main.cpp): the
+// D-pad taken over as above; everything else passes.
+extern "C" unsigned short ff7_bm_filter_pad(unsigned short in) {
+    static unsigned short prev = 0;
+    static long long next_repeat = 0;
+    const unsigned short dirs = in & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
+    const long long now = now_ms();
+    struct game_mode *m = getmode_cached();
+    bool active = now - g_layout_ms.load() < 500 && m && m->driver_mode == MODE_BATTLE;
+    int st = -1, slot = 3;
+    if (active) {
+        st = rd<int16_t>(k_state);
+        slot = rd<uint8_t>(k_slot);
+        uint32_t block;
+        const bool target = st == 0 && !(rd<uint8_t>(k_tgt_mode) & 3);   // one target (not all)
+        active = slot < 3 && (target || list_block(st, &block));
+        if (active && target && !(dirs & (PAD_UP | PAD_DOWN))) active = false;   // Left / Right: the game's
+    }
+    if (!active) { prev = dirs; return in; }
+    unsigned short pressed = dirs & (unsigned short)~prev;
+    if (pressed) next_repeat = now + 350;                              // held: repeats after 350 ms
+    else if (dirs && dirs == prev && now >= next_repeat) { pressed = dirs; next_repeat = now + 110; }
+    prev = dirs;
+    if (pressed) {
+        const int before = st == 0 ? rd<uint8_t>(k_tgt_actor) : -1;
+        if (st == 0) move_target(pressed);
+        else move_in_list(st, slot, pressed);
+        static int logged = 0;
+        if (logged < 40) {
+            logged++;
+            ffnx_info("battle menu D-pad %04X: window %d, target %d -> %d (mask %04X, mode %u), list goal %d\n", pressed, st, before,
+                      st == 0 ? rd<uint8_t>(k_tgt_actor) : -1, rd<uint16_t>(k_tgt_mask), rd<uint8_t>(k_tgt_mode), g.goal == G_LIST ? g.a : -1);
+        }
+    }
+    return in & (unsigned short)~(PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);
 }
