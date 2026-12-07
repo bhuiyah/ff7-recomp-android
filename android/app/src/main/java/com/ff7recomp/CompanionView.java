@@ -1755,12 +1755,27 @@ public class CompanionView extends View {
             bmHits.add(new Hit(b, BM_ALL, 0, 0));
             top = b.bottom + gap + 6 * u;
         }
-        float rowH = Math.min(84 * u, (body.bottom - top - gap * (rows.size() - 1)) / rows.size());
+        // The side the action is meant for gets the big buttons: the game's targeting flags say
+        // whether the hand starts on the enemies (0x02: Attack, attack magic) or on the party
+        // (Cure, Potion...); the other side stays smaller but still there to pick.
+        boolean forEnemies = (flags & 2) != 0;
+        int nBig = 0, nSmall = 0;
+        for (int[] row : rows) if ((row[0] >= 4) == forEnemies) nBig++; else nSmall++;
+        float avail = body.bottom - top - gap * (rows.size() - 1);
+        float smallH = 0, bigH;
+        if (nBig == 0 || nSmall == 0) bigH = Math.min(nSmall == 0 ? 130 * u : 84 * u, avail / rows.size());
+        else {
+            smallH = Math.min(60 * u, avail / rows.size());
+            bigH = Math.max(smallH, Math.min(150 * u, (avail - nSmall * smallH) / nBig));
+        }
         float y = top;
         for (int[] row : rows) {
             int a = row[0];
-            RectF b = new RectF(body.left, y, body.right, y + rowH);
             boolean enemy = a >= 4;
+            boolean big = enemy == forEnemies || nBig == 0;
+            float rowH = big || nSmall == 0 || nBig == 0 ? bigH : smallH;
+            float nameSz = Math.max(26 * u, Math.min(42 * u, rowH * 0.36f));
+            RectF b = new RectF(body.left, y, body.right, y + rowH);
             fill.setShader(null);
             fill.setColor(enemy ? 0xFF5A1F2A : 0xFF1F5A45);
             c.drawRoundRect(b, 12 * u, 12 * u, fill);
@@ -1792,7 +1807,7 @@ public class CompanionView extends View {
                 int bg = eff.startsWith("Weak") ? 0xFFFFD24A : eff.equals("Absorbs") ? 0xFF5AD17A : 0xFF9AA0A8;
                 rx = chip(c, eff, rx, b.centerY(), u, bg, 0xFF1A1A1A);
             }
-            fitLabel(c, nm, x, b.centerY() + 11 * u, 32 * u, rx - x - 10 * u, WHITE, Paint.Align.LEFT);
+            fitLabel(c, nm, x, b.centerY() + nameSz * 0.34f, nameSz, rx - x - 10 * u, WHITE, Paint.Align.LEFT);
             if (a == cur) bmCursor(c, b, u);
             bmHits.add(new Hit(b, BM_TARGET, a, 0));
             y += rowH + gap;
