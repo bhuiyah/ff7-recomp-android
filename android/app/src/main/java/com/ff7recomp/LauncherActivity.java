@@ -35,15 +35,22 @@ import java.io.File;
  * quitting it lands back here and Play can start a fresh one.
  */
 public class LauncherActivity extends Activity {
-    private static final int PICK_GAME = 1, PICK_IRO = 2, PICK_FOLDER = 3, PICK_PSX = 4, PICK_STORAGE = 5, PICK_LOSSLESS = 6, PICK_SHORTCUT_ICON = 7;
+    private static final int PICK_GAME = 1, PICK_IRO = 2, PICK_FOLDER = 3, PICK_PSX = 4, PICK_STORAGE = 5, PICK_LOSSLESS = 6, PICK_SHORTCUT_ICON = 7, PICK_MODS_FOLDER = 8;
     /** Settings > Storage > Custom folder sent the player to grant All files access: pick the folder when they are back. */
     private boolean wantStorageFolder;
+    /** What the All files access detour was for: PICK_STORAGE (Custom folder) or PICK_MODS_FOLDER (#120). */
+    private int accessFor = PICK_STORAGE;
 
     /** Back with All files access: a custom folder that only lacked it is usable again (restart
      *  into it), else pick the folder. */
     private void storageAccessBack() {
         wantStorageFolder = false;
         if (!Storage.allFilesAccess(this)) return;
+        if (accessFor == PICK_MODS_FOLDER) {
+            if (Storage.modsCustom(this) != null && Storage.modsProblem(this) == null) restartLauncher();
+            else pick(PICK_MODS_FOLDER);
+            return;
+        }
         if (Storage.place(this) == Storage.CUSTOM && Storage.customProblem(this) == null) restartLauncher();
         else pick(PICK_STORAGE);
     }
@@ -282,15 +289,15 @@ public class LauncherActivity extends Activity {
      *  when its notification's Continue runs without the launcher). */
     static synchronized DownloadQueue queueFor(android.content.Context c) {
         if (sQueue == null) {
-            final File files = new GameInstall(c).files;
-            sCatalog = new ModCatalog(files);
+            final File files = new GameInstall(c).files, modsRoot = Storage.modsRoot(c);   // #120: may be its own folder
+            sCatalog = new ModCatalog(files, modsRoot);
             sCatalog.rebuild();
-            sDownloader = new ModDownloader(files, new ModLibrary(files).dir);
-            sQueue = new DownloadQueue(c, sCatalog, sDownloader, new File(files, "downloads"), (m, file, wasUpdate) -> {
+            sDownloader = new ModDownloader(modsRoot, new ModLibrary(modsRoot).dir);
+            sQueue = new DownloadQueue(c, sCatalog, sDownloader, new File(modsRoot, "downloads"), (m, file, wasUpdate) -> {
                 // a new mod is switched on (the library lists new files last, off); an update
                 // keeps its place, state and options
                 if (wasUpdate) return;
-                ModLibrary l = new ModLibrary(files);
+                ModLibrary l = new ModLibrary(modsRoot);
                 l.load();
                 // a ready-made setup waiting for it: its place, state and options in that profile (2.0)
                 try { if (l.placeDownloaded(m.id, file)) return; } catch (Exception e) { android.util.Log.w("FF7Recomp", "setup placement: " + e); }
@@ -308,7 +315,8 @@ public class LauncherActivity extends Activity {
         Reports.keepJavaCrashes(this);
         install = new GameInstall(this);
         build = new GameBuild(this);
-        library = new ModLibrary(install.files);
+        Storage.exportEnv(this);                       // the conflict check and trimmer read mods natively
+        library = new ModLibrary(Storage.modsRoot(this));
         queueFor(this);
         catalog = sCatalog;
         setups = new Setups(this, install.files);
@@ -325,6 +333,11 @@ public class LauncherActivity extends Activity {
             new android.os.Handler(getMainLooper()).post(() -> toastDialog(customProblem + ". Until that is fixed the "
                     + "launcher uses the app's own folder in internal storage, so your game files, mods and saves are "
                     + "missing. Settings > Storage > Custom folder asks for the access again."));
+        String modsProblem = customProblem == null ? Storage.modsProblem(this) : null;
+        if (modsProblem != null)
+            new android.os.Handler(getMainLooper()).post(() -> toastDialog(modsProblem + ". Until that is fixed your mods "
+                    + "are missing and the game starts without them. Settings > Storage > Mods folder asks for the access "
+                    + "again, or moves the mods back."));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
@@ -1808,6 +1821,17 @@ public class LauncherActivity extends Activity {
             }
             col.addView(sg);
             if (place == Storage.CUSTOM) col.addView(small("Choose another folder", v -> customStorage()));
+            // GitHub #120: the mods (with their lists and downloads) in a folder of their own
+            File mc = Storage.modsCustom(this);
+            col.addView(space(6));
+            col.addView(text("Mods folder", 16, TEXT));
+            col.addView(text(mc == null
+                    ? "Your mods are kept with the files above. You can keep them in a folder of their own instead, for "
+                      + "example on the SD card while the game stays in internal storage. Needs Android's \"All files access\"."
+                    : "Your mods, mod lists and mod downloads are in " + mc.getAbsolutePath()
+                      + (mc.isDirectory() ? " (" + ModDownloader.human(mc.getUsableSpace()) + " free)." : " (not there now)."), 14, DIM));
+            col.addView(small(mc == null ? "Choose a mods folder" : "Choose another mods folder", v -> modsFolder()));
+            if (mc != null) col.addView(small("Move the mods back", v -> moveMods(null)));
         }
         col.addView(space(10));
         col.addView(heading("Frame rate"));
@@ -2886,6 +2910,7 @@ public class LauncherActivity extends Activity {
         super.onActivityResult(req, res, data);
         if (res != RESULT_OK || data == null) return;
         if (req == PICK_STORAGE) { pickedStorageFolder(data.getData()); return; }
+        if (req == PICK_MODS_FOLDER) { pickedModsFolder(data.getData()); return; }
         if (req == PICK_SHORTCUT_ICON) { pinShortcut(shortcutProfile, data.getData()); return; }
         if (req == PICK_GAME) {
             // JobService (#53): the import goes on in the background, and Continue after a stop
@@ -2910,7 +2935,7 @@ public class LauncherActivity extends Activity {
                 if (data.getClipData() != null)
                     for (int k = 0; k < data.getClipData().getItemCount(); k++) picked.add(data.getClipData().getItemAt(k).getUri());
                 else if (data.getData() != null) picked.add(data.getData());
-                File inbox = new File(install.files, "downloads");
+                File inbox = new File(Storage.modsRoot(this), "downloads");
                 inbox.mkdirs();
                 java.util.List<String> added = new java.util.ArrayList<>(), failed = new java.util.ArrayList<>();
                 for (int k = 0; k < picked.size(); k++) {
@@ -4235,12 +4260,52 @@ public class LauncherActivity extends Activity {
                 .show());
     }
 
+    /** Settings > Storage > Mods folder (GitHub #120): All files access first, then the folder. */
+    private void modsFolder() {
+        if (!canMoveStorage()) return;
+        accessFor = PICK_MODS_FOLDER;
+        if (Storage.allFilesAccess(this)) { pick(PICK_MODS_FOLDER); return; }
+        askAllFilesAccess("To keep your mods in a folder you choose");
+    }
+
+    /** The folder picked for Settings > Storage > Mods folder. */
+    private void pickedModsFolder(Uri tree) {
+        File to = Storage.treeToPath(tree);
+        String why = Storage.modsRefusal(this, to);
+        if (why != null) { toastDialog("Not moved. " + why); return; }
+        moveMods(to);
+    }
+
+    /** Move the mods to `to` (null: back with the game files), then restart the launcher. */
+    private void moveMods(File to) {
+        if (!canMoveStorage()) return;
+        File from = Storage.modsRoot(this);
+        long size = 0;
+        for (String k : Storage.MOD_DIRS) size += Storage.size(new File(from, k));
+        String where = to != null ? to.getAbsolutePath() : "the game files' folder (" + install.files.getAbsolutePath() + ")";
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("Move your mods, mod lists and mod downloads (" + ModDownloader.human(size) + ") to " + where
+                        + "? The launcher restarts when it is done.")
+                .setPositiveButton("Move", (d, w) -> background(() -> {
+                    Storage.moveMods(this, to, this::progress);
+                    runOnUiThread(this::restartLauncher);
+                    return null;
+                }))
+                .setNegativeButton("Cancel", null)
+                .show());
+    }
+
     /** Settings > Storage > Custom folder (GitHub #61): All files access first, then the folder. */
     private void customStorage() {
         if (!canMoveStorage()) return;
+        accessFor = PICK_STORAGE;
         if (Storage.allFilesAccess(this)) { pick(PICK_STORAGE); return; }
+        askAllFilesAccess("To keep your files in a folder you choose");
+    }
+
+    private void askAllFilesAccess(String why) {
         ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setMessage("To keep your files in a folder you choose, FF7Recomp needs Android's \"All files access\" "
+                .setMessage(why + ", FF7Recomp needs Android's \"All files access\" "
                         + "(apps can only use their own Android/data folder without it). Turn it on for FF7Recomp on the "
                         + "next screen, then go back and pick the folder.")
                 .setPositiveButton("Continue", (d, w) -> {

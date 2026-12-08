@@ -28,6 +28,8 @@ std::string ffnx_companion_layout_json();                                       
 std::string ff7_bm_json();                                                         // battle_menu.cpp
 extern "C" void ff7_bm_tick();
 
+extern "C" int ff7_battle_hp_at_impact(int i, int hp);   // rumble.cpp: HP as of the hits shown
+
 namespace {
 
 std::atomic<int> g_command{0};
@@ -382,7 +384,8 @@ std::string build_snapshot() {
         int atb = -1;
         if (battle) {
             const battle_actor_vars &a = ff7_externals.battle_context->actor_vars[slot];
-            if (a.maxHP > 0) { hp = (unsigned)a.currentHP; mhp = (unsigned)a.maxHP; mp = a.currentMP; mmp = a.maxMP; }
+            // the HP drops with the hit, not when the action starts (rumble.cpp)
+            if (a.maxHP > 0) { hp = (unsigned)ff7_battle_hp_at_impact(slot, a.currentHP); mhp = (unsigned)a.maxHP; mp = a.currentMP; mmp = a.maxMP; }
             atb = *(const uint16_t *)(uintptr_t)(k_atb + k_atb_stride * slot);
         }
         snprintf(b, sizeof b, "%s{\"name\":\"%s\",\"id\":%u,\"lv\":%d,\"hp\":%u,\"mhp\":%u,\"mp\":%u,\"mmp\":%u,\"limit\":%u,\"limlv\":%d,\"atb\":%d",
@@ -411,7 +414,7 @@ std::string build_snapshot() {
             // index is its type (1.02 US)
             std::string name = a.index < 3 ? ff7_name((const char *)(uintptr_t)(k_scene_enemies + 0xB8u * a.index), 32) : "";
             snprintf(b, sizeof b, "%s{\"slot\":%d,\"name\":\"%s\",\"hp\":%d,\"mhp\":%d,\"lv\":%d,", first ? "" : ",", i - 3,
-                     name.c_str(), a.currentHP, a.maxHP, (int)a.level);
+                     name.c_str(), ff7_battle_hp_at_impact(i, a.currentHP), a.maxHP, (int)a.level);
             j += b;
             if (a.index < 3) enemy_details(j, (const uint8_t *)(uintptr_t)(k_scene_enemies + 0xB8u * a.index), a.statusMask);
             j.back() = '}';

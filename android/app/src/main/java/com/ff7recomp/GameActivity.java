@@ -1257,6 +1257,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             android.system.Os.setenv("FF7_BATTLE30", getIntent().getIntExtra("fps", -1) == 5 ? "1" : "0", true);
         } catch (Exception ignored) {
         }
+        Storage.exportEnv(this);   // #120: the mods may be in a folder of their own
         nativeStart(game.getAbsolutePath(), base.getAbsolutePath());
         updatePip();   // #106: allowed once the game runs
         startRumble(getApplicationContext());

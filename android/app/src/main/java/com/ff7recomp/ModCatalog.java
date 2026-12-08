@@ -74,11 +74,11 @@ final class ModCatalog {
     final Map<String, Installed> installed = new LinkedHashMap<>();   // by catalog ID (lowercase)
     private final File subsFile, installedFile;
 
-    ModCatalog(File filesDir) {
+    ModCatalog(File filesDir, File modsRoot) {
         dir = new File(filesDir, "catalogs");
         dir.mkdirs();
         subsFile = new File(dir, "subscriptions.json");
-        installedFile = new File(new File(filesDir, "mods"), "catalog_installed.json");
+        installedFile = new File(new File(modsRoot, "mods"), "catalog_installed.json");
         loadSubs();
         loadInstalled();
     }

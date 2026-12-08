@@ -1132,6 +1132,10 @@ extern "C" int ff7_mods_load(const char *profile_path, const char *cache_dir) {
     std::string base = profile_path;
     for (char &c : base) if (c == '\\') c = '/';
     base = base.find('/') == std::string::npos ? std::string(".") : base.substr(0, base.rfind('/'));
+    // <files> (game/, modcache.txt, modanims.bin): next to the mods folder, or FF7_FILES_DIR when
+    // the mods are in a folder of their own (Settings > Storage > Mods folder, GitHub #120).
+    std::string files = join(base, "..");
+    if (const char *fd = std::getenv("FF7_FILES_DIR"); fd && *fd) files = fd;
 
     // 7th Heaven's variable aliases (Time, FieldID, ...), next to the profile.
     if (std::FILE *vf = std::fopen(join(base, "7thHeaven.var").c_str(), "rb")) {
@@ -1151,7 +1155,7 @@ extern "C" int ff7_mods_load(const char *profile_path, const char *cache_dir) {
         size_t a = s.find_first_not_of(" \t\r\n\""), b = s.find_last_not_of(" \t\r\n\"");
         return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
     };
-    if (std::FILE *tf = std::fopen(join(base, "../game/FFNx.toml").c_str(), "rb")) {
+    if (std::FILE *tf = std::fopen(join(files, "game/FFNx.toml").c_str(), "rb")) {
         char line[512];
         while (std::fgets(line, sizeof line, tf)) {
             std::string l = line;
@@ -1406,14 +1410,14 @@ extern "C" int ff7_mods_load(const char *profile_path, const char *cache_dir) {
     // The mod.xml at a mod's root is metadata, never a game file.
     g.map.erase("mod.xml");
     const auto t_listed = std::chrono::steady_clock::now();
-    drop_interpolated_animations(join(base, "../game"), join(base, "../modanims.bin"));
-    drop_outdated_field_scripts(join(base, "../game"));   // #115
+    drop_interpolated_animations(join(files, "game"), join(files, "modanims.bin"));
+    drop_outdated_field_scripts(join(files, "game"));   // #115
     const auto t_end = std::chrono::steady_clock::now();
     auto ms = [](auto d) { return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(d).count(); };
     std::fprintf(stderr, "[mods] %zu mod(s), %zu game paths replaced (file lists %lld ms, animations %lld ms)\n",
                  g.mods.size(), g.map.size(), ms(t_listed - t_begin), ms(t_end - t_listed));
     prune_cache(g.cache, keep);
-    start_cache_limit(join(base, ".."), g.cache, keep);
+    start_cache_limit(files, g.cache, keep);
     return 0;
 }
 

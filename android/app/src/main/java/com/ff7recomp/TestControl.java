@@ -65,6 +65,7 @@ public class TestControl extends BroadcastReceiver {
         TYPES.put("touch_layout_square", String.class);   // a foldable's inner screen (#66)
         // Settings > Storage > Custom folder's path ("" = the app's own folder), switched without moving anything
         TYPES.put("storage_custom", String.class);
+        TYPES.put("storage_mods", String.class);        // Settings > Storage > Mods folder (#120)
     }
 
     @Override

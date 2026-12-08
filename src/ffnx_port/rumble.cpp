@@ -16,6 +16,11 @@
 // whose shown HP is still above its HP by the amount. A shown drop no number accounted for
 // plays as it comes.
 //
+// The same moment drives the battle HP the companion snapshot shows (the top screen's BattleHud,
+// the bottom screen): an HP bar drops when the number comes up, not when the action starts
+// (ff7_battle_hp_at_impact), so it does not give the result away before the hit. The
+// bookkeeping therefore runs with rumble off too; only the vibration is left out.
+//
 // Called once per frame on the game thread (boosters.cpp). The vibrator is driven from Java
 // (GameActivity's rumble thread) through ff7_platform_rumble (src/android).
 #include <chrono>
@@ -38,6 +43,7 @@ int g_prev_hp[10];
 bool g_number[60];              // display_battle_damage in that effect60 slot last frame
 int g_credit[10];               // damage already played from its number, not yet shown
 clk::time_point g_credit_at[10];
+bool g_battle_live;             // battle_frame ran in this battle: g_credit is current
 
 // what is playing: amplitude and when it ends; a stronger request replaces a weaker one
 int g_amp;
@@ -55,6 +61,7 @@ int scaled(int amp) {
 }
 
 void play(int amp, int ms, clk::time_point now, bool replace = false) {
+    if (!g_level) return;   // rumble off: the hits are still tracked for the HP shown
     amp = scaled(amp);
     if (!replace && now < g_until && amp < g_amp) return;   // a stronger pulse is still going
     g_amp = amp;
@@ -85,7 +92,7 @@ void field_frame(clk::time_point now) {
         g_shaking = true;
         g_shake_since = now;
         g_shake_sent = clk::time_point();
-        std::fprintf(stderr, "[rumble] field shake, %d px\n", width);
+        if (g_level) std::fprintf(stderr, "[rumble] field shake, %d px\n", width);
     }
     // refreshed in short pieces, so it stops within a moment of the shake stopping
     if (now - g_shake_sent < std::chrono::milliseconds(150)) return;
@@ -103,7 +110,7 @@ void field_frame(clk::time_point now) {
 // number. Only a party member falling gets a longer, full one.
 void hit(int i, int lost, int max, bool falls, clk::time_point now) {
     const bool party = i < 3;
-    std::fprintf(stderr, "[rumble] %s %d %s, %d of %d HP\n", party ? "party" : "enemy", i,
+    if (g_level) std::fprintf(stderr, "[rumble] %s %d %s, %d of %d HP\n", party ? "party" : "enemy", i,
                  falls ? "falls" : "hit", lost, max);
     if (falls && party) play(255, 450, now);
     else play(205, 165, now);
@@ -111,6 +118,7 @@ void hit(int i, int lost, int max, bool falls, clk::time_point now) {
 
 void battle_frame(clk::time_point now, bool settling) {
     battle_ai_context *bc = ff7_externals.battle_context;
+    g_battle_live = true;
     int shown[10], cur[10], max[10];
     for (int i = 0; i < 10; i++) {
         shown[i] = *(const uint16_t *)(uintptr_t)(k_shown_hp + k_shown_stride * i);
@@ -167,8 +175,19 @@ extern "C" void ff7_rumble_set_level(int level) {
     std::fprintf(stderr, "[rumble] %s\n", g_level == 0 ? "off" : g_level == 1 ? "light" : "strong");
 }
 
+// The HP shown for battle actor i (party 0-2, enemies 4-9): the game's shown HP less the damage
+// whose number is already up, never below the HP the action left (an overkill number). `hp` is
+// the battle context's HP, which drops when the action starts; returned as it is outside a
+// tracked battle.
+extern "C" int ff7_battle_hp_at_impact(int i, int hp) {
+    if (!g_battle_live || i < 0 || i >= 10 || i == 3) return hp;
+    const int shown = *(const uint16_t *)(uintptr_t)(k_shown_hp + k_shown_stride * i);
+    if (shown < hp) return shown;          // a heal: as the game's own window shows it
+    const int v = shown - g_credit[i];
+    return v < hp ? hp : v;
+}
+
 extern "C" void ff7_rumble_frame(int mode) {
-    if (!g_level) return;
     static int last_mode = -1;
     static clk::time_point mode_since;
     const clk::time_point now = clk::now();
@@ -178,6 +197,7 @@ extern "C" void ff7_rumble_frame(int mode) {
         g_shaking = false;
         for (int &h : g_prev_hp) h = -1;
         for (int &c : g_credit) c = 0;
+        g_battle_live = false;
         stop();
     }
     // a battle's first second sets its records up: only watched, nothing played

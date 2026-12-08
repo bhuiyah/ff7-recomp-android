@@ -106,6 +106,9 @@ int ff7_boot_and_run(const char *game_dir) {
             char *slash = strrchr(cwd, '/');
             if (slash) *slash = 0;
             snprintf(profile, sizeof profile, "%s/mods/profile.xml", cwd);
+            /* Settings > Storage > Mods folder (GitHub #120): the mods in a folder of their own */
+            const char *md = getenv("FF7_MODS_DIR");
+            if (md && *md) snprintf(profile, sizeof profile, "%s/profile.xml", md);
             snprintf(cache, sizeof cache, "%s/modcache", cwd);
             ff7_mods_load(profile, cache);
         }

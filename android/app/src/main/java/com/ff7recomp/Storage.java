@@ -25,7 +25,10 @@ import java.util.Locale;
 final class Storage {
     interface Progress { void update(String what); }
 
-    private static final String PREFS = "launcher", KEY = "storage_sd", KEY_CUSTOM = "storage_custom";
+    private static final String PREFS = "launcher", KEY = "storage_sd", KEY_CUSTOM = "storage_custom", KEY_MODS = "storage_mods";
+
+    /** What Settings > Storage > Mods folder moves: the mods, the mod lists and the mod downloads. */
+    static final String[] MOD_DIRS = { "mods", "profiles", "downloads" };
 
     /** Settings > Storage's places. */
     static final int INTERNAL = 0, SD = 1, CUSTOM = 2;
@@ -85,6 +88,109 @@ final class Storage {
         return internalRoot(c);
     }
 
+    // ---- Settings > Storage > Mods folder (GitHub #120) --------------------------------------
+    // The mods, mod lists and mod downloads in a folder of their own, e.g. on an SD card that
+    // takes mod downloads but not the game import and build, while the game stays in internal
+    // storage. The game finds them through FF7_MODS_DIR / FF7_FILES_DIR (exportEnv).
+
+    /** The separate mods folder, or null when the mods are with everything else. */
+    static File modsCustom(Context c) {
+        String p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_MODS, "");
+        return p == null || p.isEmpty() ? null : new File(p);
+    }
+
+    /** The separate mods folder can't be used now: why, else null. */
+    static String modsProblem(Context c) {
+        File f = modsCustom(c);
+        if (f == null) return null;
+        if (!allFilesAccess(c)) return "FF7Recomp no longer has \"All files access\", which it needs for your mods folder " + f.getAbsolutePath();
+        if (!f.isDirectory()) return "Your mods folder " + f.getAbsolutePath() + " is not there (is the SD card it is on inserted?)";
+        return null;
+    }
+
+    /** The folder holding mods/, profiles/ and downloads/: the mods folder, else root(c). */
+    static File modsRoot(Context c) {
+        File m = modsCustom(c);
+        return m != null && modsProblem(c) == null ? m : root(c);
+    }
+
+    /** Why the mods can't go to this folder, or null when they can. */
+    static String modsRefusal(Context c, File to) {
+        if (to == null) return "Pick a folder on the device's storage or the SD card.";
+        File root = root(c), app = internalRoot(c).getParentFile(), sd = sdRoot(c);
+        if (within(to, app) || (sd != null && within(to, sd.getParentFile())))
+            return "That is the app's own folder: pick another folder for the mods.";
+        if (within(to, root) || within(root, to)) return "Pick a folder outside " + root.getAbsolutePath() + ".";
+        String a = to.getAbsolutePath();
+        if (a.equals(Environment.getExternalStorageDirectory().getAbsolutePath()) || a.matches("/storage/[^/]+/?"))
+            return "Pick or create a folder for the mods, not the top of the storage.";
+        File[] kids = to.listFiles();
+        if (kids != null) for (File k : kids) {
+            String n = k.getName();
+            if (n.startsWith(".")) continue;
+            if (!java.util.Arrays.asList(MOD_DIRS).contains(n)) return to + " has other files in it: pick an empty folder, or create a new one.";
+            if (!emptyMods(k)) return to + " already has mods in it: pick an empty folder, or create a new one.";
+        }
+        return null;
+    }
+
+    /** A mods/profiles/downloads folder with nothing that matters in it (the launcher's own small files). */
+    private static boolean emptyMods(File d) {
+        File[] kids = d.listFiles();
+        if (kids != null) for (File k : kids) {
+            String n = k.getName();
+            if (!n.startsWith(".") && !n.equals("7thHeaven.var") && !n.equals("profile.xml") && !n.equals("catalog_installed.json")) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Move the mods, mod lists and downloads to `to` (null: back next to the game files), then
+     * remember it. As move(): the source is deleted only after the whole copy succeeded.
+     */
+    static void moveMods(Context c, File to, Progress p) throws IOException {
+        File from = modsRoot(c), dest = to != null ? to : root(c);
+        if (to != null) {
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("cannot create " + to);
+            String why = modsRefusal(c, to);
+            if (why != null) throw new IOException(why);
+        }
+        if (from.getAbsolutePath().equals(dest.getAbsolutePath())) { rememberMods(c, to); return; }
+        String bad = probe(dest);
+        if (bad != null) throw new IOException("this storage can't be written reliably (" + bad + "). Your mods stay where they are.");
+        long total = 0;
+        for (String k : MOD_DIRS) total += size(new File(from, k));
+        if (dest.getUsableSpace() < total + (64L << 20))
+            throw new IOException("not enough free space: your mods take " + ModDownloader.human(total) + ", "
+                    + ModDownloader.human(dest.getUsableSpace()) + " free there");
+        long[] done = { 0, 0 };
+        try {
+            for (String k : MOD_DIRS) if (new File(from, k).exists()) copyTree(new File(from, k), new File(dest, k), total, done, p);
+        } catch (IOException e) {
+            if (to != null) for (String k : MOD_DIRS) ModDownloader.deleteTree(new File(dest, k));   // was empty (modsRefusal)
+            throw e;
+        }
+        if (to != null) noMedia(to);
+        rememberMods(c, to);
+        p.update("Removing the old copy");
+        for (String k : MOD_DIRS) ModDownloader.deleteTree(new File(from, k));
+    }
+
+    private static void rememberMods(Context c, File to) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODS, to != null ? to.getAbsolutePath() : "").commit();
+    }
+
+    /** For the native mod code in this process (src/mods, src/host): where profile.xml and the
+     *  rest of the files are. Call before anything native reads mods. */
+    static void exportEnv(Context c) {
+        try {
+            android.system.Os.setenv("FF7_MODS_DIR", new File(modsRoot(c), "mods").getAbsolutePath(), true);
+            android.system.Os.setenv("FF7_FILES_DIR", root(c).getAbsolutePath(), true);
+        } catch (android.system.ErrnoException e) {
+            android.util.Log.w("FF7Recomp", "setenv: " + e);
+        }
+    }
+
     /**
      * A folder picked with the system's folder picker (ACTION_OPEN_DOCUMENT_TREE) as a path the
      * app can open with All files access, or null for a folder that is not on the device's
@@ -135,6 +241,8 @@ final class Storage {
         String a = to.getAbsolutePath();
         if (a.equals(Environment.getExternalStorageDirectory().getAbsolutePath()) || a.matches("/storage/[^/]+/?"))
             return "Pick or create a folder for FF7Recomp, not the top of the storage.";
+        File mods = modsCustom(c);
+        if (mods != null && (within(to, mods) || within(mods, to))) return "Pick a folder outside your mods folder " + mods.getAbsolutePath() + ".";
         return null;
     }
 

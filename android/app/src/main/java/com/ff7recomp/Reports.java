@@ -109,7 +109,7 @@ final class Reports {
             for (String p : new String[] { "ff7.log", "ff7.prev.log", "build.log", "boosters.txt", "env.txt", "quickboot.txt",
                                            "companion.txt", "display.txt", "mods/profile.xml", "game/FFNx.log", "game/APP.LOG", "game/FFNx.toml",
                                            "steam/steam.log", "steam/steam.prev.log" }) {
-                File f = new File(root, p);
+                File f = p.startsWith("mods/") ? new File(Storage.modsRoot(c), p) : new File(root, p);
                 if (f.isFile()) putFile(z, "logs/" + p.replace('/', '_'), f, MAX_LOG);
             }
             File jc = new File(c.getFilesDir(), JAVA_CRASH);
@@ -186,6 +186,13 @@ final class Reports {
          .append(root.getUsableSpace() >> 20).append(" MB free\n");
         String wt = Storage.probe(root);   // #120: write, read back, delete 4 MB there
         s.append("Write test: ").append(wt == null ? "OK" : "FAILED: " + wt).append("\n");
+        File mc = Storage.modsCustom(c);
+        if (mc != null) {
+            String mp = Storage.modsProblem(c);
+            s.append("Mods folder: ").append(mc.getAbsolutePath()).append(mp != null ? " (unusable: " + mp + ")" : ", " + (mc.getUsableSpace() >> 20) + " MB free")
+             .append("\n");
+            if (mp == null) { String mw = Storage.probe(mc); s.append("Mods folder write test: ").append(mw == null ? "OK" : "FAILED: " + mw).append("\n"); }
+        }
         File[] game = new File(root, "game").listFiles();
         s.append("Game folder: ").append(game == null ? "missing" : game.length + " entries").append("\n\n");
 

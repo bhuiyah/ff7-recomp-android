@@ -10,6 +10,7 @@
 // the x86 interpreter (src/interp), which runs the bytes in memory -- the patch included.
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -230,6 +231,7 @@ extern "C" void ff7_hext_apply_mods(void) {
             std::string p = cwd;
             size_t slash = p.rfind('/');
             if (slash != std::string::npos) g_status_path = p.substr(0, slash) + "/mods/hext_status.txt";
+            if (const char *md = std::getenv("FF7_MODS_DIR"); md && *md) g_status_path = std::string(md) + "/hext_status.txt";   // #120
         }
         std::lock_guard<std::mutex> lk(g_rows_lock);
         g_rows.clear();

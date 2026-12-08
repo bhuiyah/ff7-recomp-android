@@ -344,7 +344,7 @@ final class GameInstall {
         game.mkdirs();
         copyAssets(ctx.getAssets(), "ffnx", game);
         // 7th Heaven's variable aliases for mods' run-time conditions, next to the profile.
-        File mods = new File(files, "mods");
+        File mods = new File(Storage.modsRoot(ctx), "mods");   // #120: maybe its own folder
         mods.mkdirs();
         try (InputStream in = ctx.getAssets().open("modsdata/7thHeaven.var")) { copy(in, new File(mods, "7thHeaven.var")); }
         try (OutputStream o = new FileOutputStream(marker)) { o.write(want.getBytes(StandardCharsets.UTF_8)); }
