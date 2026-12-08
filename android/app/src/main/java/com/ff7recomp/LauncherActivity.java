@@ -2588,6 +2588,11 @@ public class LauncherActivity extends Activity {
             + "GameNative, so other apps cannot read it. Use GameNative's external storage (SD card) option, then pick "
             + "GameNative/Steam/steamapps/common/FINAL FANTASY VII on the card. Or copy the folder from a PC.";
 
+    /** #127: Android's folder picker will not open Android/data, so a copy made there is found here. */
+    private static final String APP_FOLDER_HINT = "Copying from a PC over USB? Put the \"FINAL FANTASY VII\" folder in "
+            + "Android/data/com.ff7recomp/files/game: FF7Recomp finds it there by itself (Android does not let the "
+            + "folder picker open Android/data, so don't pick it there).";
+
     private View gamePage() {
         LinearLayout col = column();
         buildBar = null;
@@ -2626,6 +2631,14 @@ public class LauncherActivity extends Activity {
                     + "(the folder that holds \"ff7\"). FF7Recomp then turns the game into a native Android app "
                     + "on this device.", 15, TEXT));
             col.addView(space(14));
+            String copied = install.copiedIntoAppFolder();
+            if (copied != null) {
+                col.addView(text("Game files were found in FF7Recomp's own folder ("
+                        + android.net.Uri.parse(copied).getPath() + ").", 15, ACCENT));
+                col.addView(space(8));
+                col.addView(button("Use the copied game files", v -> startJob(JobService.IMPORT, copied)));
+                col.addView(space(14));
+            }
             col.addView(button(install.steamDownloading().exists() ? "Go on downloading from Steam" : "Download from Steam…",
                     v -> steamDownload()));
             col.addView(text("Sign in once with the Steam app on your phone (a QR code; no password is typed here). "
@@ -2633,6 +2646,8 @@ public class LauncherActivity extends Activity {
                     + "where it was.", 13, DIM));
             col.addView(space(14));
             col.addView(button("Find my FF7 folder…", v -> pick(PICK_GAME)));
+            col.addView(space(8));
+            col.addView(text(APP_FOLDER_HINT, 13, DIM));
             col.addView(space(8));
             col.addView(text(GAMENATIVE_HINT, 13, DIM));
             col.addView(space(8));

@@ -40,6 +40,46 @@ final class GameInstall {
         return new File(game, "ff7_en.exe").isFile() && new File(game, "data/field").isDirectory() && !steamDownloading().exists();
     }
 
+    /**
+     * GitHub #127: game files copied by hand (over USB) into the app's own folder,
+     * Android/data/com.ff7recomp/files (on this device or its SD card), which Android's folder
+     * picker will not open. Returns the folder to import from as a file:// URI, or null.
+     */
+    String copiedIntoAppFolder() {
+        if (hasGame() || steamDownloading().exists()) return null;
+        List<File> roots = new ArrayList<>();
+        roots.add(files);
+        File[] ext = ctx.getExternalFilesDirs(null);
+        if (ext != null) for (File f : ext) if (f != null && !roots.contains(f)) roots.add(f);
+        for (File r : roots) {
+            boolean[] found = new boolean[2];   // an ff7_en, a data folder with field
+            int[] budget = { 20000 };
+            look(r, 0, found, budget);
+            if (found[0] && found[1]) return Uri.fromFile(r).toString();
+        }
+        return null;
+    }
+
+    private static void look(File dir, int depth, boolean[] found, int[] budget) {
+        if (depth > 6 || found[0] && found[1]) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            if (--budget[0] < 0) return;
+            String lower = k.getName().toLowerCase(Locale.ROOT);
+            if (!k.isDirectory()) {
+                if ((lower.equals("ff7_en") || lower.equals("ff7_en.exe")) && k.length() > 0) found[0] = true;
+                continue;
+            }
+            if (lower.equals("data")) {
+                if (new File(k, "field").isDirectory() || new File(k, "lang-en").isDirectory()) found[1] = true;
+                continue;
+            }
+            if (SKIP.contains(lower) || lower.equals("savestates") || lower.equals("build")) continue;
+            look(k, depth + 1, found, budget);
+        }
+    }
+
     /** Present while a download from Steam is unfinished (SteamFiles): the game is not complete. */
     File steamDownloading() { return new File(game, ".steam-download"); }
 
@@ -88,8 +128,26 @@ final class GameInstall {
      *  (same size) are kept. A new import copies everything, so it also repairs damaged files. */
     boolean skipCopied;
 
+    /** A folder inside the app's own storage (GitHub #127), given as a file:// URI: Android's folder
+     *  picker refuses Android/data, but the app reads its own folder directly. Doc ids are paths. */
+    private static boolean local(Uri tree) { return "file".equals(tree.getScheme()); }
+
     private List<Doc> children(Uri tree, String parentId) {
         List<Doc> out = new ArrayList<>();
+        if (local(tree)) {
+            File[] kids = new File(parentId).listFiles();
+            if (kids == null) return out;
+            java.util.Arrays.sort(kids);
+            for (File k : kids) {
+                Doc d = new Doc();
+                d.id = k.getPath();
+                d.name = k.getName();
+                d.dir = k.isDirectory();
+                if (!d.dir) d.size = k.length();
+                out.add(d);
+            }
+            return out;
+        }
         Uri u = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
         String[] cols = { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                           DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE };
@@ -149,7 +207,7 @@ final class GameInstall {
      * else what is wrong.
      */
     String importGame(Uri tree, Progress p) throws IOException {
-        String root = DocumentsContract.getTreeDocumentId(tree);
+        String root = local(tree) ? tree.getPath() : DocumentsContract.getTreeDocumentId(tree);
         // the Steam release keeps the original 1.02 exe in ff7/resources/ff7_1.02; its
         // ff7/workingdir/ff7_en.exe is the re-release's own exe
         // Steam's places first, then a search of the picked folder (other stores, such as GOG,
@@ -200,7 +258,15 @@ final class GameInstall {
         File exeOut = new File(game, "ff7_en.exe");
         exeOut.delete();
         if (!tmp.renameTo(exeOut)) throw new IOException("cannot write " + exeOut);
-        copyTree(tree, data.id, new File(game, "data"), p, "data");
+        File dataOut = new File(game, "data");
+        if (local(tree) && new File(data.id).getCanonicalPath().equals(dataOut.getCanonicalPath())) {
+            // the data folder was copied straight into place: nothing to move
+        } else if (local(tree) && !dataOut.exists() && new File(data.id).renameTo(dataOut)) {
+            // same storage (#127): moved in a moment, without a second copy of 3 GB
+            p.update("Moved the data folder");
+        } else {
+            copyTree(tree, data.id, dataOut, p, "data");
+        }
         fixFontWidths();
         List<String> missing = missingFiles();
         if (!missing.isEmpty())
@@ -282,6 +348,10 @@ final class GameInstall {
     }
 
     private void copyDoc(Uri tree, String id, File dst) throws IOException {
+        if (local(tree)) {
+            try (InputStream in = new java.io.FileInputStream(id)) { copy(in, dst); }
+            return;
+        }
         Uri u = DocumentsContract.buildDocumentUriUsingTree(tree, id);
         try (InputStream in = ctx.getContentResolver().openInputStream(u)) {
             if (in == null) throw new IOException("cannot read " + id);
