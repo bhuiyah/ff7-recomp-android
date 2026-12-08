@@ -2712,8 +2712,6 @@ public class LauncherActivity extends Activity {
         String cur = slangPreset();
         boolean have = !cur.isEmpty() && new File(SlangShaders.root(install.files), cur).isFile();
         col.addView(text("Shader: " + (have ? SlangShaders.label(cur) : "none"), 16, TEXT));
-        if (prefs.getInt("renderer", 0) == 1 && have)
-            col.addView(text("It works with the Vulkan renderer only: choose Vulkan above.", 14, DIM));
         String[] st = SlangShaders.lastStatus(install.files);
         if (have && st != null && !"on".equals(st[0]))
             col.addView(text("Last time it did not run (" + st[0] + (st[2].isEmpty() ? "" : ": " + st[2]) + "). The game used its own picture instead.", 14, DIM));
@@ -3507,8 +3505,8 @@ public class LauncherActivity extends Activity {
             install.crtStyle = prefs.getInt("crt_style", 0);
             install.crtCurvature = crtCurvature(prefs);
             install.crtVignette = crtVignette(prefs);
-            {   // #114: the RetroArch shader preset, Vulkan only
-                String sp = prefs.getInt("renderer", 0) == 0 ? slangPreset() : "";
+            {   // #114: the RetroArch shader preset (Vulkan; OpenGL ES since #125)
+                String sp = slangPreset();
                 SlangShaders.write(install.files, sp, SlangShaders.decode(prefs.getString("slang_params:" + sp, "")));
             }
             install.analogControls = prefs.getBoolean("analog_controls", false);

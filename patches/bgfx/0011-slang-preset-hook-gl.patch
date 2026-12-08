@@ -1,0 +1,63 @@
+--- a/src/renderer_gl.cpp
++++ b/src/renderer_gl.cpp
+@@ -12,6 +12,28 @@
+ #	include <bx/scanner.h>
+ #	include "emscripten.h"
+ 
++#if BX_PLATFORM_ANDROID
++extern "C"
++{
++	// FF7Recomp (#125): RetroArch shader presets on the OpenGL ES renderer
++	// (src/ffnx_port/slang.cpp). When the view ff7_slang_view (renderer_vk.cpp, #114) starts,
++	// the renderer hands the frame texture ff7_slang_texture and the main screen's framebuffer
++	// to ff7_slang_record_gl, which draws the shader passes; it puts back the GL state it
++	// changes, so the renderer's own state cache stays right.
++	struct Ff7SlangFrameGL
++	{
++		uint32_t src;
++		uint32_t srcFormat;
++		uint32_t srcWidth, srcHeight;
++		uint32_t dstFbo;
++		uint32_t dstWidth, dstHeight;
++	};
++	int (*ff7_slang_record_gl)(const Ff7SlangFrameGL*) = NULL;
++	extern uint16_t ff7_slang_view;
++	extern uint16_t ff7_slang_texture;
++}
++#endif // BX_PLATFORM_ANDROID
++
+ namespace bgfx { namespace gl
+ {
+ 	struct PrimInfo
+@@ -9113,6 +9135,31 @@
+ 					submitUniformCache(ucs, view);
+ 					submitBlit(bs, view);
+ 
++#if BX_PLATFORM_ANDROID
++					if (view == ::ff7_slang_view
++					&&  NULL != ::ff7_slang_record_gl
++					&&  ::ff7_slang_texture < BGFX_CONFIG_MAX_TEXTURES
++					&&  !isValid(renderView->m_fbh) )
++					{
++						const TextureGL& src = m_textures[::ff7_slang_texture];
++						if (0 != src.m_id
++						&&  GL_TEXTURE_2D == src.m_target)
++						{
++							::Ff7SlangFrameGL f;
++							f.src       = src.m_id;
++							f.srcFormat = src.m_internalFmt;
++							f.srcWidth  = src.m_width;
++							f.srcHeight = src.m_height;
++							f.dstFbo    = m_msaaBackBufferFbo;
++							f.dstWidth  = _render->m_mainSwapChain.width;
++							f.dstHeight = _render->m_mainSwapChain.height;
++							::ff7_slang_record_gl(&f);
++							GL_CHECK(glBindFramebuffer(GL_FRAMEBUFFER, m_msaaBackBufferFbo) );
++							fbh.idx = kInvalidHandle;   // the main screen is bound again
++						}
++					}
++#endif // BX_PLATFORM_ANDROID
++
+ 					if (renderView->m_fbh.idx != fbh.idx)
+ 					{
+ 						fbh = renderView->m_fbh;

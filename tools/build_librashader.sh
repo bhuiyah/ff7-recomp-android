@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build librashader (RetroArch slang shader presets, #114) for Android arm64, Vulkan runtime only.
+# Build librashader (RetroArch slang shader presets, #114) for Android arm64: the Vulkan and OpenGL (ES) runtimes (#125).
 # Needs rustup with the aarch64-linux-android target. Output: build/librashader/librashader.so
 # Source: external/librashader at librashader-capi-v0.12.1 (MPL-2.0 OR GPL-3.0).
 set -euo pipefail
@@ -17,7 +17,7 @@ export CXXSTDLIB_aarch64_linux_android=c++_static
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-lc++abi -C link-arg=-Wl,-soname,librashader.so"
 cd "$ROOT/external/librashader"
 cargo build -p librashader-capi --release --target aarch64-linux-android \
-  --no-default-features --features runtime-vulkan --lib
+  --no-default-features --features runtime-vulkan,runtime-opengl --lib
 mkdir -p "$ROOT/build/librashader"
 cp target/aarch64-linux-android/release/liblibrashader_capi.so "$ROOT/build/librashader/librashader.so"
 cp include/librashader.h include/librashader_ld.h "$ROOT/build/librashader/"

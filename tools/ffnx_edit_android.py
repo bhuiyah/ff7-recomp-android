@@ -706,7 +706,8 @@ EDITS = [
      '\t\t\t_sfxEffectsHandler[options->game_id] = options->stream;\n'),
     # GitHub #114: RetroArch shader presets through librashader (src/ffnx_port/slang.cpp,
     # patches/bgfx/0010). After the post pass, an empty view on the main screen hands the game's
-    # frame and the picture's rectangle to the preset (Vulkan only).
+    # frame and the picture's rectangle to the preset (Vulkan: patches/bgfx/0010; OpenGL ES since
+    # #125: patches/bgfx/0011).
     ('renderer.cpp', 'void Renderer::renderFrame()\n{\n',
      '#ifdef FFNX_ANDROID\n'
      'extern "C" int ff7_slang_active(void);   // FF7Recomp (#114): src/ffnx_port/slang.cpp\n'
@@ -727,7 +728,7 @@ EDITS = [
      '#ifdef FFNX_ANDROID\n'
      '    // FF7Recomp (#114): a RetroArch shader preset draws the frame over the picture\n'
      '    ff7_slang_view = UINT16_MAX;\n'
-     '    if (ff7_slang_active() && bgfx::getRendererType() == bgfx::RendererType::Vulkan)\n'
+     '    if (ff7_slang_active() && (bgfx::getRendererType() == bgfx::RendererType::Vulkan || bgfx::getRendererType() == bgfx::RendererType::OpenGLES))   // FF7Recomp (#125): OpenGL ES too\n'
      '    {\n'
      '        const float ff7rW = widescreen_enabled ? wide_game_width : game_width;\n'
      '        const float ff7rH = widescreen_enabled ? wide_game_height : game_height;\n'

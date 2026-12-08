@@ -27,7 +27,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * RetroArch shader presets (.slangp) for the Vulkan renderer (GitHub #114). The game runs them
+ * RetroArch shader presets (.slangp) for the Vulkan (GitHub #114) and OpenGL ES (#125) renderers. The game runs them
  * through librashader (src/ffnx_port/slang.cpp), which reads slang/settings.txt:
  *   preset=&lt;absolute path&gt;
  *   param &lt;name&gt;=&lt;value&gt;
