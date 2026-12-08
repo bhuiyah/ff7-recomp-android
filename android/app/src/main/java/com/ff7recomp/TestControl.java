@@ -56,7 +56,7 @@ public class TestControl extends BroadcastReceiver {
             TYPES.put(k, Integer.class);
         for (String k : new String[] { "crt_filter", "framegen", "show_fps", "no_encounters", "battle_plus", "bottom_screen", "portrait", "split", "side", "side_left",
                                        "menu_sounds", "quiet_build", "turbo", "analog_controls", "save_anywhere", "bottom_buttons", "autofire", "always_run", "swap_screens",
-                                       "touch_extra", "touch_lstick", "touch_float", "touch_single", "game_art", "battle_menu", "battle_menu_hide", "missables", "panel_button", "modcache_clear_on_close", "cache_refresh", "pip", "crt_curvature", "crt_vignette", "catch_up" })
+                                       "touch_extra", "touch_lstick", "touch_float", "touch_single", "game_art", "battle_menu", "battle_menu_hide", "battle_menu_full", "missables", "panel_button", "modcache_clear_on_close", "cache_refresh", "pip", "crt_curvature", "crt_vignette", "catch_up" })
             TYPES.put(k, Boolean.class);
         TYPES.put("quickboot", String.class);
         TYPES.put("slang_preset", String.class);       // RetroArch preset, relative to files/shaders ("" = off) (#114)

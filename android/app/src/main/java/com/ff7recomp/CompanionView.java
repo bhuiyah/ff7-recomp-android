@@ -438,7 +438,7 @@ public class CompanionView extends View {
         float deckH = deck ? (nar ? 212 * u : 110 * u) : 0, deckT = deck ? H - pad - deckH : H;
 
         JSONArray layout = state.optJSONArray("layout");
-        if (!battle) bmMore = false;
+        if (!battle) bmMore = bmFull;   // each battle starts as Settings > Display chose
         JSONObject bmCompact = battle && battleMenuOn && !bmMore && onHide == null && (layout == null || layout.length() == 0)
                 ? state.optJSONObject("bm") : null;
         if (bmCompact != null) {
@@ -1272,6 +1272,10 @@ public class CompanionView extends View {
     static boolean battleMenuActive() { return android.os.SystemClock.uptimeMillis() - bmDrawnAt < 700; }
     /** More: the header, tabs, enemy tiles and touch deck around the battle menu (Close hides them). */
     private boolean bmMore;
+    /** Settings > Display > Battle menu "Always the full view" (Reddit): battles start with the
+     *  header, tabs, enemy tiles and touch deck around the commands; Close still closes them. */
+    private boolean bmFull;
+    void setBattleMenuFull(boolean on) { bmFull = on; if (!battleNow) bmMore = on; }
     private boolean bmCompact;               // the battle menu drawn on its own (no header, tabs or deck)
 
     private static final class Hit {
@@ -1579,80 +1583,61 @@ public class CompanionView extends View {
         int cc0 = cc != null ? cc.optInt(0) : 0, cc1 = cc != null ? cc.optInt(1) : 0;
         if (cmds == null || cmds.length() == 0) return;
         float gap = 12 * u;
-        float bigH = body.height() * 0.34f, smallH = 64 * u;
-        // the first command (Attack, or Limit when it is ready) across the top
-        JSONObject first = null;
-        // Every button keeps its place from character to character: the game's first column
-        // (Magic, Summon, Item) and Defend have fixed cells, an empty one stays empty (Barret
-        // without Magic), and the rows for the other columns' commands are as many as the
-        // party member with the most needs, so nothing moves when the turn passes.
-        JSONObject[] cell = new JSONObject[4];          // 0 Magic slot, 1 Summon slot, 2 Item slot, 3 Defend
-        List<JSONObject> extra = new ArrayList<>();
+        // The game's own command window (Reddit: the stick and D-pad move the game's cursor, so the
+        // buttons are where it goes): columns of 4 rows, column 0 Attack (or Limit), Magic, Summon,
+        // Item; the other columns the materia's commands (Steal, Sense, W-Item ...). Up/Down moves
+        // within a column, Left/Right across them; Left past the first column is Change row, Right
+        // past the last is Defend: the side buttons. A command a character lacks stays an empty
+        // place, and there are as many columns as the party member with the most needs, so
+        // nothing moves when the turn passes.
+        JSONObject[][] grid = new JSONObject[4][4];
+        int cols = 1 + (Math.max(0, bm.optInt("xmax", 0)) + 3) / 4;
         for (int i = 0; i < cmds.length(); i++) {
             JSONObject o = cmds.optJSONObject(i);
             if (o == null) continue;
             int oc = o.optInt("c"), orow = o.optInt("r");
-            if (oc == 0 && orow == 0) { if (first == null) first = o; }
-            else if (oc == 0) cell[orow - 1] = o;
-            else extra.add(o);
+            if (oc < 0 || oc > 3 || orow < 0 || orow > 3) continue;
+            grid[oc][orow] = o;
+            cols = Math.max(cols, oc + 1);
         }
-        int xRows = (Math.max(extra.size(), bm.optInt("xmax", extra.size())) + 1) / 2;
-        List<JSONObject> rest = new ArrayList<>();
-        rest.add(cell[0]); rest.add(cell[1]); rest.add(cell[2]); rest.add(null);   // null at 3: Defend
-        rest.addAll(extra);
-        // Sizes from the room there is: the grid's rows share it with Attack (a third taller than
-        // a row), each within reason, and the block sits centred above the bottom row; so a
-        // short command list neither leaves a hole nor turns into huge slabs.
-        int rowsN = 2 + xRows;
-        smallH = 76 * u;
-        float room = body.height() - smallH - gap * (rowsN + 1) - (first != null ? gap : 0);
-        float unit = room / (rowsN + (first != null ? 1.35f : 0));
-        float gridRowH = Math.max(70 * u, Math.min(170 * u, unit));
-        bigH = first != null ? Math.max(90 * u, Math.min(230 * u, unit * 1.35f)) : 0;
-        float block = (first != null ? bigH + gap : 0) + rowsN * gridRowH + (rowsN - 1) * gap;
-        float y = body.top + Math.max(0, (body.height() - smallH - gap - block) / 2);
+        cols = Math.min(4, cols);
         if (st == 1) for (int i = 0; i < cmds.length(); i++) {      // what targeting will say it is for
             JSONObject o = cmds.optJSONObject(i);
             if (o != null && o.optInt("c") == cc0 && o.optInt("r") == cc1) { bmPicked = o.optString("n"); bmPickedElem = 0; }
         }
-        if (first != null) {
-            RectF b = new RectF(body.left + body.width() * 0.05f, y, body.right - body.width() * 0.05f, y + bigH);
-            int id = first.optInt("id");
-            bmButton(c, b, cmdColor(id), id == 0x14, first.optString("n"), 52 * u, u, st == 1 && cc0 == 0 && cc1 == 0);
-            bmHits.add(new Hit(b, BM_CMD, 0, 0));
-            y += bigH + gap;
-        }
-        // Magic | Summon, Item | Defend, then the other columns' commands two to a row
-        int per = 2, n = rest.size();
-        float rowH = gridRowH;
-        float w = (body.width() - gap * (per - 1)) / per;
-        for (int i = 0; i < n; i++) {
-            float x = body.left + (i % per) * (w + gap), ty = y + (i / per) * (rowH + gap);
-            RectF b = new RectF(x, ty, x + w, ty + rowH);
-            if (i == 3) {
-                bmButton(c, b, DEFEND, false, "Defend", 36 * u, u, st == 3);
-                bmHits.add(new Hit(b, BM_DEFEND, 0, 0));
-                continue;
+        float smallH = 76 * u;
+        float areaT = body.top, areaB = body.bottom - smallH - gap;
+        float rowH = Math.max(64 * u, Math.min(170 * u, (areaB - areaT - 3 * gap) / 4));
+        float gridH = 4 * rowH + 3 * gap;
+        float top = areaT + Math.max(0, (areaB - areaT - gridH) / 2);
+        float sideW = Math.min(170 * u, body.width() * (cols > 2 ? 0.13f : 0.17f));
+        float gl = body.left + sideW + gap, gr = body.right - sideW - gap;
+        float colW = (gr - gl - gap * (cols - 1)) / cols;
+        float size = cols > 2 ? 30 * u : 36 * u;
+        // Change row (the game's Left past the commands) and Defend (its Right), the grid's height
+        RectF ch = new RectF(body.left, top, body.left + sideW, top + gridH);
+        RectF df = new RectF(body.right - sideW, top, body.right, top + gridH);
+        bmButton(c, ch, SMALL_CMD, false, "\u2039 Change", 28 * u, u, st == 2);
+        bmButton(c, df, DEFEND, false, "Defend \u203A", 28 * u, u, st == 3);
+        bmHits.add(new Hit(ch, BM_CHANGE, 0, 0));
+        bmHits.add(new Hit(df, BM_DEFEND, 0, 0));
+        for (int col = 0; col < cols; col++)
+            for (int row = 0; row < 4; row++) {
+                float x = gl + col * (colW + gap), y = top + row * (rowH + gap);
+                RectF b = new RectF(x, y, x + colW, y + rowH);
+                JSONObject o = grid[col][row];
+                if (o == null) { emptySlot(c, b, u); continue; }   // a place this character doesn't have
+                int id = o.optInt("id");
+                bmButton(c, b, cmdColor(id), id == 0x14, o.optString("n"), size, u, st == 1 && cc0 == col && cc1 == row);
+                bmHits.add(new Hit(b, BM_CMD, col, row));
             }
-            JSONObject o = rest.get(i);
-            if (o == null) {                            // a slot this character doesn't have
-                emptySlot(c, b, u);
-                continue;
-            }
-            bmButton(c, b, cmdColor(o.optInt("id")), false, o.optString("n"), 36 * u, u,
-                     st == 1 && cc0 == o.optInt("c") && cc1 == o.optInt("r"));
-            bmHits.add(new Hit(b, BM_CMD, o.optInt("c"), o.optInt("r")));
-        }
-        // Back (Cancel), Change row (the game's Left past the commands), More / Close
-        float by = body.bottom - smallH, sw = (body.width() - gap * 2) / 3;
+        // Back (Cancel) and More / Close
+        float by = body.bottom - smallH, sw = (body.width() - gap) / 2;
         RectF bk = new RectF(body.left, by, body.left + sw, body.bottom);
-        RectF ch = new RectF(bk.right + gap, by, bk.right + gap + sw, body.bottom);
-        RectF mo = new RectF(ch.right + gap, by, body.right, body.bottom);
+        RectF mo = new RectF(bk.right + gap, by, body.right, body.bottom);
         bmButton(c, bk, SMALL_CMD, false, "Back", 28 * u, u, false);
-        bmButton(c, ch, SMALL_CMD, false, "Change row", 28 * u, u, st == 2);
         bmButton(c, mo, SMALL_CMD, false, bmCompact ? "More" : "Close", 28 * u, u, false);
         bmHits.add(new Hit(bk, BM_BACK, 0, 0));
-        bmHits.add(new Hit(ch, BM_CHANGE, 0, 0));
         bmHits.add(new Hit(mo, BM_MORE, 0, 0));
     }
 

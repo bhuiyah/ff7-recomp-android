@@ -2147,6 +2147,14 @@ public class LauncherActivity extends Activity {
             if (k == bmCur) rb.setChecked(true);
         }
         col.addView(bmg);
+        CheckBox fullBox = new CheckBox(this);   // Reddit: stay in the view with all the buttons
+        fullBox.setText("Always the full view\nBattles start with the party, tabs and touch buttons around the commands "
+                + "(as after More), not the commands on their own");
+        fullBox.setTextColor(TEXT);
+        fullBox.setTextSize(16);
+        fullBox.setChecked(prefs.getBoolean("battle_menu_full", false));
+        fullBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("battle_menu_full", on).apply());
+        col.addView(fullBox);
         CheckBox swapBox = new CheckBox(this);
         swapBox.setText("Swap screens\nThe game on the second screen and the panels on the main one. "
                 + "For devices whose main screen is the small one, such as the Ayaneo Pocket DS");
@@ -3577,6 +3585,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("missables", prefs.getBoolean("missables", true))
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
+                    .putExtra("battle_menu_full", prefs.getBoolean("battle_menu_full", false))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))
                     .putExtra("pip", prefs.getBoolean("pip", false))   // #106
