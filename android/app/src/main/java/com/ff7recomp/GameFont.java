@@ -69,58 +69,171 @@ final class GameFont {
     /** The font, or null when the game files lack it. Call off the UI thread. */
     static GameFont load(File gameDir) {
         try {
-            byte[] a = null, b = null;
-            File lgp = new File(gameDir, "data/menu/menu_us.lgp");
-            if (!lgp.isFile()) return null;
-            try (RandomAccessFile f = new RandomAccessFile(lgp, "r")) {
-                ByteBuffer head = read(f, 0, 16);
-                int count = head.getInt(12);
-                if (count <= 0 || count > 100000) return null;
-                ByteBuffer toc = read(f, 16, count * 27);
-                for (int i = 0; i < count; i++) {
-                    String name = cString(toc, i * 27, 20);
-                    boolean isA = name.equalsIgnoreCase("usfont_a_h.tex"), isB = name.equalsIgnoreCase("usfont_b_h.tex");
-                    if (!isA && !isB) continue;
-                    long off = toc.getInt(i * 27 + 20) & 0xFFFFFFFFL;
-                    int size = read(f, off + 20, 4).getInt(0);
-                    if (size < 0xEC || size > 4 << 20) continue;
-                    byte[] px = pixels(read(f, off + 24, size));
-                    if (isA) a = px; else b = px;
-                }
-            }
-            if (a == null || b == null) return null;
-            int[] argb = new int[512 * 256];
-            for (int y = 0; y < 256; y++)
-                for (int x = 0; x < 512; x++) {
-                    int v = (x < 256 ? a : b)[y * 256 + (x & 255)];
-                    argb[y * 512 + x] = v == 3 ? 0xFFFFFFFF : v == 1 ? 0xC0000000 : 0;
-                }
-            // 'H' (code 0x28): its body's rows give the cap height and the baseline
-            int hx = (0x28 % COLS) * CELL, hy = (0x28 / COLS) * CELL, top = -1, bottom = -1;
-            for (int y = 0; y < CELL; y++)
-                for (int x = 0; x < CELL; x++)
-                    if ((argb[(hy + y) * 512 + hx + x] & 0xFFFFFF) != 0) { if (top < 0) top = y; bottom = y; }
-            if (top < 0) return null;
-            int[] glyphW = new int[MAX_CODE + 1], glyphH = new int[MAX_CODE + 1];
-            for (int c = 0; c <= MAX_CODE; c++) {
-                int cx = (c % COLS) * CELL, cy = (c / COLS) * CELL, uw = 0, uh = 0;
-                for (int y = 0; y < CELL && cy + y < 256; y++)
-                    for (int x = 0; x < CELL; x++)
-                        if (argb[(cy + y) * 512 + cx + x] != 0) { uw = Math.max(uw, x + 1); uh = y + 1; }
-                glyphW[c] = Math.min(CELL, uw + 1);
-                glyphH[c] = Math.min(Math.min(CELL, 256 - cy), uh + 1);
-            }
-            return new GameFont(Bitmap.createBitmap(argb, 512, 256, Bitmap.Config.ARGB_8888), glyphW, glyphH, bottom - top + 1, bottom + 1);
+            int[][] h = lgpHalves(new File(gameDir, "data/menu/menu_us.lgp"));
+            return h == null ? null : build(h[0], h[1]);
         } catch (IOException | RuntimeException e) {
             Log.w(TAG, "font: " + e);
             return null;
         }
     }
 
+    /** Each half's names, the one the game draws first: it uses the _l font (the same grid as
+     *  _h), which is the one mods such as Finishing Touch replace. */
+    private static final String[][] HALVES = { { "usfont_a_l", "usfont_a_h" }, { "usfont_b_l", "usfont_b_h" } };
+    /** Where FFNx reads menu_us.lgp's entries from outside the archive (its direct mode). */
+    private static final String[] DIRECT = { "direct/menu/", "direct/menu.lgp/", "direct/menu_us.lgp/", "direct/menu-us.lgp/" };
+    private static boolean modAsked;
+    private static GameFont modFont;
+
+    /**
+     * The font as the enabled mods replace it, or null when none does (#129: a language mod draws
+     * its own letters into the font, so the panels' names must be drawn with its copy). For each
+     * half, _l then _h: FFNx's hi-res texture (mods/Textures/menu/usfont_a_l_00.png or .dds, the
+     * white palette), then the .tex entry (direct/menu/usfont_a_l.tex); then a whole replaced
+     * menu_us.lgp; a half no mod replaces comes from the game. Call off the UI thread once the game runs (its mods are
+     * loaded then); read once, shared by the panels and the battle HUD.
+     */
+    static synchronized GameFont fromMods(File gameDir) {
+        if (modAsked) return modFont;
+        modAsked = true;
+        try {
+            String lgp = CompanionView.nativeModPath("data/menu/menu_us.lgp");
+            int[][] base = lgp != null ? lgpHalves(new File(lgp)) : null;
+            boolean modded = base != null;
+            int[][] out = new int[2][];
+            for (int i = 0; i < 2; i++)
+                for (String name : HALVES[i]) {
+                    out[i] = modHalf(name);
+                    if (out[i] != null) { modded = true; break; }
+                }
+            if (!modded) return null;
+            for (int i = 0; i < 2; i++) {
+                if (out[i] != null) continue;
+                if (base == null) base = lgpHalves(new File(gameDir, "data/menu/menu_us.lgp"));
+                if (base == null) return null;
+                out[i] = base[i];
+            }
+            modFont = build(out[0], out[1]);
+            Log.i(TAG, "the mods' font" + (lgp != null ? " (" + lgp + ")" : ""));
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "mod font: " + e);
+        }
+        return modFont;
+    }
+
+    /** A mod's copy of one font half (256 x 256 ARGB), or null. */
+    private static int[] modHalf(String name) {
+        try {
+            Bitmap hi = CompanionView.modArt("menu/" + name);
+            if (hi != null) return argb(hi);
+        } catch (RuntimeException e) { Log.w(TAG, name + " texture: " + e); }
+        for (String d : DIRECT) {
+            String p = CompanionView.nativeModPath(d + name + ".tex");
+            if (p == null) continue;
+            try {
+                int[] px = argb(pixels(readAll(new File(p))));
+                Log.i(TAG, name + ": " + p);
+                return px;
+            } catch (IOException | RuntimeException e) { Log.w(TAG, p + ": " + e); }
+        }
+        return null;
+    }
+
+    /** s without the font codes only the game's font draws (U+E000..), for Android's font. */
+    static String plain(String s) {
+        int i = 0;
+        while (i < s.length() && (s.charAt(i) < 0xE000 || s.charAt(i) > 0xE0FF)) i++;
+        if (i == s.length()) return s;
+        StringBuilder b = new StringBuilder(s.length());
+        for (int j = 0; j < s.length(); j++) {
+            char c = s.charAt(j);
+            if (c < 0xE000 || c > 0xE0FF) b.append(c);
+        }
+        return b.toString();
+    }
+
+    /** menu_us.lgp's two font halves (256 x 256 ARGB each); null without them. */
+    private static int[][] lgpHalves(File lgp) throws IOException {
+        if (!lgp.isFile()) return null;
+        byte[] a = null, b = null;
+        try (RandomAccessFile f = new RandomAccessFile(lgp, "r")) {
+            ByteBuffer head = read(f, 0, 16);
+            int count = head.getInt(12);
+            if (count <= 0 || count > 100000) return null;
+            ByteBuffer toc = read(f, 16, count * 27);
+            for (int i = 0; i < count; i++) {
+                String name = cString(toc, i * 27, 20);
+                boolean isA = name.equalsIgnoreCase("usfont_a_h.tex"), isB = name.equalsIgnoreCase("usfont_b_h.tex");
+                if (!isA && !isB) continue;
+                long off = toc.getInt(i * 27 + 20) & 0xFFFFFFFFL;
+                int size = read(f, off + 20, 4).getInt(0);
+                if (size < 0xEC || size > 4 << 20) continue;
+                byte[] px = pixels(read(f, off + 24, size));
+                if (isA) a = px; else b = px;
+            }
+        }
+        return a == null || b == null ? null : new int[][] { argb(a), argb(b) };
+    }
+
+    /** Pixel 3 is a glyph's body, 1 its shadow. */
+    private static int[] argb(byte[] px) {
+        int[] o = new int[256 * 256];
+        for (int i = 0; i < o.length; i++) {
+            int v = px[i];
+            o[i] = v == 3 ? 0xFFFFFFFF : v == 1 ? 0xC0000000 : 0;
+        }
+        return o;
+    }
+
+    /** A mod's hi-res half (any size) at the game texture's 256 x 256. */
+    private static int[] argb(Bitmap b) {
+        Bitmap s = Bitmap.createScaledBitmap(b, 256, 256, true);
+        int[] o = new int[256 * 256];
+        s.getPixels(o, 0, 256, 0, 0, 256, 256);
+        return o;
+    }
+
+    private static boolean used(int v) { return (v >>> 24) >= 0x40; }
+
+    /** A glyph's body: opaque and light (a shadow is dark). */
+    private static boolean body(int v) {
+        return (v >>> 24) >= 0x80 && ((v >> 16) & 0xFF) + ((v >> 8) & 0xFF) + (v & 0xFF) > 3 * 0x60;
+    }
+
+    private static GameFont build(int[] a, int[] b) {
+        int[] argb = new int[512 * 256];
+        for (int y = 0; y < 256; y++)
+            for (int x = 0; x < 512; x++)
+                argb[y * 512 + x] = (x < 256 ? a : b)[y * 256 + (x & 255)];
+        // 'H' (code 0x28): its body's rows give the cap height and the baseline
+        int hx = (0x28 % COLS) * CELL, hy = (0x28 / COLS) * CELL, top = -1, bottom = -1;
+        for (int y = 0; y < CELL; y++)
+            for (int x = 0; x < CELL; x++)
+                if (body(argb[(hy + y) * 512 + hx + x])) { if (top < 0) top = y; bottom = y; }
+        if (top < 0) return null;
+        int[] glyphW = new int[MAX_CODE + 1], glyphH = new int[MAX_CODE + 1];
+        for (int c = 0; c <= MAX_CODE; c++) {
+            int cx = (c % COLS) * CELL, cy = (c / COLS) * CELL, uw = 0, uh = 0;
+            for (int y = 0; y < CELL && cy + y < 256; y++)
+                for (int x = 0; x < CELL; x++)
+                    if (used(argb[(cy + y) * 512 + cx + x])) { uw = Math.max(uw, x + 1); uh = y + 1; }
+            glyphW[c] = Math.min(CELL, uw + 1);
+            glyphH[c] = Math.min(Math.min(CELL, 256 - cy), uh + 1);
+        }
+        return new GameFont(Bitmap.createBitmap(argb, 512, 256, Bitmap.Config.ARGB_8888), glyphW, glyphH, bottom - top + 1, bottom + 1);
+    }
+
+    private static ByteBuffer readAll(File f) throws IOException {
+        long n = f.length();
+        if (n < 0xEC || n > 4 << 20) throw new IOException("size " + n);
+        try (RandomAccessFile r = new RandomAccessFile(f, "r")) { return read(r, 0, (int) n); }
+    }
+
     /** The FF7 text code for ch, or -1 when the font has no glyph for it. */
     private static int code(char ch) {
         if (ch >= 0x20 && ch <= 0x7E) return ch - 0x20;
         if (ch == 0xA0) return 0;
+        if (ch >= 0xE000 && ch <= 0xE000 + MAX_CODE) return ch - 0xE000;   // a code with no letter of its own (#129)
         int i = HIGH.indexOf(ch);
         if (ch == 0 || i < 0) return -1;
         int c = 0x60 + i;

@@ -472,6 +472,19 @@ Java_com_ff7recomp_CompanionView_nativeArtPath(JNIEnv *env, jclass, jstring name
     return hit ? env->NewStringUTF(buf) : nullptr;
 }
 
+// Where a mod replaces a game file (`rel` relative to the game folder), e.g. a language mod's
+// font for the panels (GameFont.java, #129); null when no mod does.
+extern "C" const char *ff7_mods_redirect(const char *rel, char *buf, unsigned n) __attribute__((weak));
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ff7recomp_CompanionView_nativeModPath(JNIEnv *env, jclass, jstring rel) {
+    const char *r = env->GetStringUTFChars(rel, nullptr);
+    char buf[2048] = "";
+    const bool hit = r && ff7_mods_redirect && ff7_mods_redirect(r, buf, sizeof buf);
+    if (r) env->ReleaseStringUTFChars(rel, r);
+    return hit ? env->NewStringUTF(buf) : nullptr;
+}
+
 // width, height, then the pixels; null when it cannot be read
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_ff7recomp_CompanionView_nativeArtPixels(JNIEnv *env, jclass, jstring path) {

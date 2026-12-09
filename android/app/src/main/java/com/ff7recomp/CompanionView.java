@@ -43,6 +43,8 @@ public class CompanionView extends View {
     private static native void nativeBattleTap(float x, float y);
     private static native void nativeBattleBack();
     private static native String nativeArtPath(String name);
+    /** Where a mod replaces a game file (path relative to the game folder); null if none does. */
+    static native String nativeModPath(String rel);
     private static native int[] nativeArtPixels(String path);
 
     private static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6;   // companion.cpp / boosters.cpp
@@ -181,7 +183,7 @@ public class CompanionView extends View {
     }
 
     /** A mod's texture for a game picture; null without one. */
-    private static android.graphics.Bitmap modArt(String name) {
+    static android.graphics.Bitmap modArt(String name) {
         String p = nativeArtPath(name);
         if (p == null) return null;
         android.graphics.Bitmap b;
@@ -267,6 +269,14 @@ public class CompanionView extends View {
         @Override public void run() {
             try { state = new JSONObject(nativeState()); } catch (JSONException e) { state = new JSONObject(); }
             if (gameArt && !artAsked && state.optInt("ready") == 1) loadGameArt();
+            if (!modFontAsked && state.optInt("ready") == 1) {
+                // a language mod's font, once the game (and so its mods) runs (#129)
+                modFontAsked = true;
+                new Thread(() -> {
+                    GameFont f = GameFont.fromMods(new java.io.File(Storage.root(getContext().getApplicationContext()), "game"));
+                    if (f != null) { gameFont = f; postInvalidate(); }
+                }, "mod-font").start();
+            }
             updateDim(state.optInt("cine") == 1);
             if (guide == null && android.os.SystemClock.uptimeMillis() - guideCheckedAt > 2000) refreshGuide();
             String gs = GuideInstaller.status;
@@ -293,7 +303,8 @@ public class CompanionView extends View {
         new Thread(() -> {
             java.io.File game = new java.io.File(Storage.root(app), "game");
             portraits = Portraits.load(game);
-            gameFont = GameFont.load(game);     // the game's own font (FF9Recomp 0.1.17 does the same)
+            GameFont gf = GameFont.load(game);  // the game's own font (FF9Recomp 0.1.17 does the same)
+            if (gameFont == null) gameFont = gf;   // unless a mod's came first (#129)
             postInvalidate();
             worldMap = WorldMap.get(app.getFilesDir(), game);
             postInvalidate();
@@ -360,6 +371,7 @@ public class CompanionView extends View {
 
     /** FF7's text font from the game files, once read (null: Android's sans-serif). */
     private volatile GameFont gameFont;
+    private boolean modFontAsked;
 
     private void label(Canvas c, String s, float x, float y, float size, int color, Paint.Align a) {
         GameFont f = gameFont;
@@ -367,7 +379,7 @@ public class CompanionView extends View {
         text.setTextSize(size);
         text.setColor(color);
         text.setTextAlign(a);
-        c.drawText(s, x, y, text);
+        c.drawText(GameFont.plain(s), x, y, text);
     }
 
     /** Text shrunk (to 70%) and then cut to fit maxW. */
@@ -389,7 +401,7 @@ public class CompanionView extends View {
         GameFont f = gameFont;
         if (f != null) return f.measure(s, size, text);
         text.setTextSize(size);
-        return text.measureText(s);
+        return text.measureText(GameFont.plain(s));
     }
 
     private static String clock(long s) {

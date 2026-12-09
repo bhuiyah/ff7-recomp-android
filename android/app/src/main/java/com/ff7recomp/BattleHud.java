@@ -31,7 +31,7 @@ final class BattleHud extends View {
     private final RectF r = new RectF();
     private volatile GameFont font;
     private JSONObject state = new JSONObject();
-    private boolean shown;
+    private boolean shown, modFontAsked;
 
     private static final int WHITE = 0xFFFFFFFF, GOLD = 0xFFFFD24A, LOW = 0xFFFF9A6A;
 
@@ -41,6 +41,15 @@ final class BattleHud extends View {
             try {
                 state = new JSONObject(CompanionView.snapshot());
                 battle = "battle".equals(state.optString("mode"));
+                if (!modFontAsked && state.optInt("ready") == 1) {
+                    // a language mod's font, once the game (and so its mods) runs (#129)
+                    modFontAsked = true;
+                    final Context app = getContext().getApplicationContext();
+                    new Thread(() -> {
+                        GameFont f = GameFont.fromMods(new java.io.File(Storage.root(app), "game"));
+                        if (f != null) { font = f; postInvalidate(); }
+                    }, "hud-mod-font").start();
+                }
             } catch (Exception e) { state = new JSONObject(); }
             boolean on = battle && CompanionView.battleMenuActive();
             if (on || shown) invalidate();
@@ -57,7 +66,8 @@ final class BattleHud extends View {
         text.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
         final Context app = c.getApplicationContext();
         new Thread(() -> {
-            font = GameFont.load(new java.io.File(Storage.root(app), "game"));
+            GameFont gf = GameFont.load(new java.io.File(Storage.root(app), "game"));
+            if (font == null) font = gf;           // unless a mod's came first (#129)
             postInvalidate();
         }, "hud-font").start();
     }
@@ -171,13 +181,13 @@ final class BattleHud extends View {
         text.setTextSize(size);
         text.setColor(color);
         text.setTextAlign(a);
-        c.drawText(str, x, y, text);
+        c.drawText(GameFont.plain(str), x, y, text);
     }
 
     private float measure(String str, float size) {
         GameFont f = font;
         if (f != null) return f.measure(str, size, text);
         text.setTextSize(size);
-        return text.measureText(str);
+        return text.measureText(GameFont.plain(str));
     }
 }
