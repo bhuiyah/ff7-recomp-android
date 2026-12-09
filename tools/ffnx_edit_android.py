@@ -505,6 +505,16 @@ EDITS = [
      '        }\n'
      '    }\n'
      '#endif\n'),
+    # GitHub #132: Sharpen and the CRT filter are in our post shaders; a shader mod's copies have neither.
+    ('renderer.cpp',
+     'void Renderer::updateRendererShaderPaths()\n{\n',
+     '#ifdef FFNX_ANDROID\n'
+     'extern "C" void ff7_mods_keep_post_shaders(int on);   // FF7Recomp (#132): src/mods/mods.cpp\n'
+     '#endif\n'
+     'void Renderer::updateRendererShaderPaths()\n{\n'
+     '#ifdef FFNX_ANDROID\n'
+     '    ff7_mods_keep_post_shaders(crt_filter || sharpen > 0);   // FF7Recomp (#132)\n'
+     '#endif\n'),
     # GitHub #90: bgfx offers each Vulkan pipeline's VkPipelineCache blob to these callbacks;
     # FFNx kept none, so every launch compiled every pipeline again, and Mali's compiler aborted
     # in its own worker thread while a battle built its pipelines. Kept on disk:
@@ -2353,6 +2363,7 @@ EDITS = [
      '\tbool init();\n\tvoid flush();\n\tvoid cleanup();\n'
      '#ifdef FFNX_ANDROID\n'
      '\tvoid ff7rSuspend(bool on) { _engine.setGlobalVolume(on ? 0.0f : 1.0f); }   // FF7Recomp: no surface\n'
+     '\tbool ff7rSFXLoops(int channel) { return _engine.getLooping(_sfxChannels[channel - 1].handle); }   // FF7Recomp (#116)\n'
      '#endif\n'),
     ('audio.cpp', 'bool NxAudioEngine::init()\n',
      '#ifdef FFNX_ANDROID\n'
@@ -2840,10 +2851,28 @@ EDITS = [
      '\t\tff7_sfx_set_frequency_on_channel(speed, _channel);\n'),
     ('sfx.cpp',
      '\tnxAudioEngine.stopSFX(6);\n\n\tif (*ff7_externals.sfx_stop_channel_timer_handle)',
+     '#ifdef FFNX_ANDROID\n'
+     '\tconst uint32_t running = ff7_timer_running();   // FF7Recomp (#116)\n'
+     '\tif (!running || nxAudioEngine.ff7rSFXLoops(6))   // the timer: the stream has ended, so a sound that ends by itself may finish\n'
+     '#endif\n'
+     '\t{\n'
      '\tnxAudioEngine.stopSFX(6);\n'
      '\tsfx_state[5].sound_id = 0;      // FF7Recomp (#116): else that id stayed "looping" and was skipped\n'
      '\tsfx_state[5].is_looped = false;\n'
+     '\t}\n'
+     '#ifdef FFNX_ANDROID\n'
+     '\tif (running && running != *ff7_externals.sfx_stop_channel_timer_handle) timeKillEvent(running);   // FF7Recomp (#116): its handle is lost (a save state)\n'
+     '#endif\n'
      '\n\tif (*ff7_externals.sfx_stop_channel_timer_handle)'),
+    # GitHub #116, the cause: the game streams some channel-6 sounds (play_sfx_effects) from an 80 ms
+    # timer whose callback calls sfx_stop_channel_6 when the stream has ended, to kill the timer.
+    # FFNx's replacement killed it in the port's own timer table, not the game's: the timer ran on and
+    # stopped whatever played on channel 6 every 80 ms until the game was restarted.
+    ('sfx.cpp', 'void ff7_sfx_stop_channel_6()\n',
+     '#ifdef FFNX_ANDROID\n'
+     'extern "C" uint32_t ff7_timer_running(void);   // FF7Recomp (#116): src/hle/ff7_winmm.c\n'
+     '#endif\n'
+     'void ff7_sfx_stop_channel_6()\n'),
     ('ff7/file.cpp', '#include "../log.h"\n',
      '#include "../log.h"\n'
      '#ifdef FFNX_ANDROID\n'
