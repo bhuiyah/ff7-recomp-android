@@ -50,8 +50,10 @@ final class RetroAchievementsLink {
     private static final String HOST = "https://retroachievements.org/dorequest.php";
     private static final String RCHEEVOS = "12.5.0";
     // the PS1 RAM the game mirrors (achievements.cpp): {start, end} pairs. The savemap
-    // (k_ps1_savemap, 0x10F4 bytes) and the current field id (k_ps1_field_id, u16)
-    static final long[][] MIRRORS = { { 0x9C6E4, 0x9C6E4 + 0x10F4 }, { 0x9A05C, 0x9A05C + 2 } };
+    // (k_ps1_savemap, 0x10F4 bytes), the current field id (k_ps1_field_id), the music playing
+    // (k_ps1_music), the battle formation (k_ps1_formation) and "in a battle" (k_ps1_in_battle)
+    static final long[][] MIRRORS = { { 0x9C6E4, 0x9C6E4 + 0x10F4 }, { 0x9A05C, 0x9A05C + 2 }, { 0x9A14E, 0x9A14E + 2 },
+                                      { 0x62F54, 0x62F54 + 2 }, { 0x62FF9, 0x62FF9 + 2 } };
 
     private final Context ctx;
     private final File account, dir;

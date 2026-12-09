@@ -3303,8 +3303,8 @@ public class LauncherActivity extends Activity {
             col.addView(text("Signed in as " + link.user() + "  ·  Casual mode"
                     + (waiting > 0 ? "  ·  " + waiting + " unlock" + (waiting == 1 ? "" : "s") + " waiting to be sent" : ""), 16, ACCENT));
             col.addView(text("This is RetroAchievements' own FINAL FANTASY VII set, made for the PlayStation version. "
-                    + "Achievements that read only your save data (story, party, items, materia, gil, time) and where you are work here; "
-                    + "the ones that read PlayStation battle or field memory are marked \"not in this port yet\" and can't unlock "
+                    + "Achievements that read your save data (story, party, items, materia, gil, time), where you are, the music and which battle you're in work here; "
+                    + "the ones that read other PlayStation memory are marked \"not in this port yet\" and can't unlock "
                     + "until that memory is mirrored. The set is updated each time you press Play.", 14, DIM));
             LinearLayout r = row();
             r.addView(small("Update now", v -> background(() -> {

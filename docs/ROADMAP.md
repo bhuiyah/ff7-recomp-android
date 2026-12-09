@@ -13,7 +13,7 @@ Each milestone ends with its exit test, a commit and a report. One milestone at 
 | M4 | Mods + launcher APK | IFRIT + Ninostyle Chibi installed in launcher, visible in game on the Thor |
 | M5 | Polish | Frame pacing, high frame rate (60, then 120 FPS on the Thor's 120 Hz screen), save states, controller-driven launcher |
 | M5w | Widescreen for 16:9 handhelds like the Thor (user request 2026-11-07) | Field, battle, world map and menus fill the Thor's 1920x1080 screen with no stretching; FMVs letterboxed or 16:9 |
-| M6 | RetroAchievements (user request 2026-11-07) | Local achievement set unlocks in game; online in Casual mode (RA policy Dec 2026, 2.0.33: 84 of 207 run, savemap + field id); next: mirror battle/field RAM for the rest |
+| M6 | RetroAchievements (user request 2026-11-07) | Local achievement set unlocks in game; online in Casual mode (RA policy Dec 2026, 2.0.34: 109 of 207 run: savemap, field id, music, battle formation, in-battle); next: mirror battle/field RAM for the rest |
 | M7 | Thor dual-screen companion (user request 2026-11-07) | Bottom screen shows live party/map panels and a touch command deck while the game runs on top; in battle the command window moves to the bottom screen and the top screen shows the battle full-frame |
 
 (M1–M3 changed order when the user chose the Thor as the test host: there is no

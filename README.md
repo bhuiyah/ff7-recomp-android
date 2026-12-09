@@ -266,8 +266,8 @@ build) and `game/FFNx.log`.
 - Movies decode on the CPU (no hardware decoding yet): upscaled 30 FPS movie mods work on the
   Thor but run warmer.
 - The 120 FPS mode is experimental. It runs fields at 120; the world map and battles stay at 60.
-- RetroAchievements: Casual mode only (RetroAchievements' rule for recomps). 84 of the set's 207 run so far:
-  the ones that read only save data and the current field. Those reading PlayStation battle or field memory
+- RetroAchievements: Casual mode only (RetroAchievements' rule for recomps). 109 of the set's 207 run so far:
+  the ones that read save data, the current field, the music and the battle formation. Those reading other PlayStation memory
   show "not in this port yet".
 - Steam achievements: tested with "First Blood" on the current release; the others use FFNx's
   triggers unchanged but have not each been played through here. Steam playtime is not synced.

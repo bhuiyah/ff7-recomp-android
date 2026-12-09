@@ -32,6 +32,7 @@
 #include "log.h"
 #include "ff7.h"
 #include "rc_runtime.h"
+#include "audio.h"
 
 namespace {
 
@@ -39,6 +40,9 @@ constexpr uint32_t k_ps1_ram = 0x200000 + 0x400;   // main RAM, then the scratch
 constexpr uint32_t k_ps1_savemap = 0x9C6E4;
 constexpr uint32_t k_savemap_size = 0x10F4;
 constexpr uint32_t k_ps1_field_id = 0x9A05C;   // the current field, u16 (RetroAchievementsLink.MIRRORS)
+constexpr uint32_t k_ps1_music = 0x9A14E;      // the music playing, u16: the PC track + 1, 0 = none
+constexpr uint32_t k_ps1_formation = 0x62F54;  // the battle formation, u16 (scene.bin numbering, as the PC)
+constexpr uint32_t k_ps1_in_battle = 0x62FF9;  // 1 in a battle, else 0 (read as 8 or 16 bits)
 
 uint8_t g_ram[k_ps1_ram];
 rc_runtime_t g_rt;
@@ -273,8 +277,24 @@ extern "C" void ff7_achievements_frame() {
     // chrin_1b, 231 blinst_3, ...), so the value is the same.
     const uint16_t field = common_externals.current_field_id ? *common_externals.current_field_id : 0;
     std::memcpy(g_ram + k_ps1_field_id, &field, 2);
-    static uint16_t last_field = 0xFFFF;
-    if (g_ra && field != last_field) { last_field = field; std::fprintf(stderr, "[achievements] field %u\n", field); }
+    // what is playing (PS1 0x9A14E): RA's set reads it as the PC's track + 1 (the PC table, 0x9684C8:
+    // 12 EARIS, 41 BARRET, 46 FAN2, 59 CRWIN; the set: 13 Aeris' theme, 42 the Barret date, 47 the
+    // victory fanfare, 60 a won chocobo race), 0 when nothing plays
+    // (FFNx plays battle music on channel 1 while the field's waits paused on 0: external_music_resume)
+    const uint32_t track = nxAudioEngine.currentMusicId(1) ? nxAudioEngine.currentMusicId(1) : nxAudioEngine.currentMusicId(0);
+    const uint16_t music = track ? (uint16_t)(track + 1) : 0;
+    std::memcpy(g_ram + k_ps1_music, &music, 2);
+    // the battle (PS1 0x62F54 formation, 0x62FF9 in a battle)
+    const uint16_t formation = ff7_externals.battle_formation_id ? *ff7_externals.battle_formation_id : 0;
+    std::memcpy(g_ram + k_ps1_formation, &formation, 2);
+    g_ram[k_ps1_in_battle] = m->driver_mode == MODE_BATTLE ? 1 : 0;
+    g_ram[k_ps1_in_battle + 1] = 0;
+    static uint16_t last_field = 0xFFFF, last_music = 0xFFFF, last_formation = 0xFFFF;
+    static uint8_t last_battle = 0xFF;
+    if (g_ra && (field != last_field || music != last_music || formation != last_formation || g_ram[k_ps1_in_battle] != last_battle)) {
+        last_field = field; last_music = music; last_formation = formation; last_battle = g_ram[k_ps1_in_battle];
+        std::fprintf(stderr, "[achievements] field %u, music %u, formation %u, battle %u\n", field, music, formation, last_battle);
+    }
     if (!g_in_game) {
         // entering the game from the title screen (a new game or a loaded save): nothing unlocks
         // from the load itself
