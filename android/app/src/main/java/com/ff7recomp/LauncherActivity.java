@@ -3280,32 +3280,98 @@ public class LauncherActivity extends Activity {
     }
 
     // ------------------------------------------------------------------- save states
-    /** The achievements the game tracks (src/ffnx_port/achievements.cpp), offline for now. */
+    private RetroAchievementsLink ra() { return new RetroAchievementsLink(this, install.files); }
+
+    /** The achievements the game tracks (src/ffnx_port/achievements.cpp): RetroAchievements'
+     *  set when signed in (#128, Casual), else the local set. */
     private View achievementsPage() {
-        Achievements ach = new Achievements(install.files);
+        RetroAchievementsLink link = ra();
+        boolean raOn = link.signedIn();
+        Achievements ach = new Achievements(install.files, raOn);
         LinearLayout col = column();
         col.addView(heading("Steam"));
         steamSection(col);
         col.addView(space(18));
-        col.addView(heading("Achievements"));
-        col.addView(text("Unlocked while you play; a notice shows in game. This is a local set, kept on this device: "
-                + "RetroAchievements accounts and their official set need RetroAchievements to approve this port first.", 14, DIM));
+        col.addView(heading("RetroAchievements"));
+        if (!raOn) {
+            col.addView(text("Sign in with your RetroAchievements account to earn FINAL FANTASY VII's RetroAchievements set "
+                    + "here. RetroAchievements allows recompiled ports like this one in Casual mode only, so unlocks count as "
+                    + "Casual, never Hardcore. Your password is sent to RetroAchievements once and is not kept on this device.", 14, DIM));
+            col.addView(button("Sign in to RetroAchievements…", v -> raSignIn()));
+        } else {
+            int waiting = link.waiting();
+            col.addView(text("Signed in as " + link.user() + "  ·  Casual mode"
+                    + (waiting > 0 ? "  ·  " + waiting + " unlock" + (waiting == 1 ? "" : "s") + " waiting to be sent" : ""), 16, ACCENT));
+            col.addView(text("This is RetroAchievements' own FINAL FANTASY VII set, made for the PlayStation version. "
+                    + "Achievements that read only your save data (story, party, items, materia, gil, time) and where you are work here; "
+                    + "the ones that read PlayStation battle or field memory are marked \"not in this port yet\" and can't unlock "
+                    + "until that memory is mirrored. The set is updated each time you press Play.", 14, DIM));
+            LinearLayout r = row();
+            r.addView(small("Update now", v -> background(() -> {
+                progress("Getting RetroAchievements");
+                String got = ra().prepare();
+                return got == null ? null : got + " achievements can unlock in this port.";
+            })));
+            r.addView(small("Sign out", v -> ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setMessage("Sign out of RetroAchievements? The game goes back to the local set until you sign in again."
+                            + (link.waiting() > 0 ? " Unlocks not sent yet are sent if you sign in again." : ""))
+                    .setPositiveButton("Sign out", (d, w) -> { ra().signOut(); refresh(); })
+                    .setNegativeButton("Cancel", null)
+                    .show())));
+            col.addView(r);
+        }
+        col.addView(space(18));
+        col.addView(heading(raOn ? "FINAL FANTASY VII (RetroAchievements)" : "Achievements"));
+        if (!raOn) col.addView(text("Unlocked while you play; a notice shows in game. This is a local set, kept on this device.", 14, DIM));
         if (!ach.haveSet) {
-            col.addView(text("\nStart the game once to set them up.", 16, DIM));
+            col.addView(text(raOn ? "\nPress Play (or Update now) to get the set." : "\nStart the game once to set them up.", 16, DIM));
             return scroll(col);
         }
         col.addView(text(ach.unlockedCount() + " of " + ach.list.size() + " unlocked  ·  " + ach.points(true) + " of "
-                + ach.points(false) + " points", 16, ACCENT));
+                + ach.points(false) + " points" + (raOn ? "  ·  " + ach.runnable() + " can unlock in this port" : ""), 16, ACCENT));
         java.text.DateFormat df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
         for (Achievements.Ach a : ach.list) {
             LinearLayout r = column();
             r.setPadding(0, dp(8), 0, dp(8));
             boolean on = a.unlockedAt != 0;
             r.addView(text((on ? "★ " : "☆ ") + a.title + "  (" + a.points + ")", 18, on ? TEXT : DIM));
-            r.addView(text(a.description + (on ? "  ·  unlocked " + df.format(new java.util.Date(a.unlockedAt * 1000)) : ""), 13, DIM));
+            String when = on ? (a.unlockedAt > 1 ? "  ·  unlocked " + df.format(new java.util.Date(a.unlockedAt * 1000)) : "  ·  unlocked") : "";
+            r.addView(text(a.description + when + (!on && !a.runsHere ? "  ·  not in this port yet" : ""), 13, DIM));
             col.addView(r);
         }
         return scroll(col);
+    }
+
+    /** #128: the player's own RetroAchievements username and password (the password only goes to RA). */
+    private void raSignIn() {
+        LinearLayout f = column();
+        f.setPadding(dp(24), dp(8), dp(24), dp(8));
+        EditText user = new EditText(this);
+        user.setHint("RetroAchievements username");
+        user.setSingleLine(true);
+        EditText pass = new EditText(this);
+        pass.setHint("Password");
+        pass.setSingleLine(true);
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        f.addView(user);
+        f.addView(pass);
+        ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("RetroAchievements (Casual)")
+                .setView(f)
+                .setPositiveButton("Sign in", (d, w) -> {
+                    String u = user.getText().toString(), p = pass.getText().toString();
+                    if (u.trim().isEmpty() || p.isEmpty()) return;
+                    background(() -> {
+                        progress("Signing in to RetroAchievements");
+                        String name = ra().signIn(u, p);
+                        progress("Getting RetroAchievements");
+                        String got;
+                        try { got = ra().prepare(); } catch (Exception e) { return "Signed in as " + name + ". The set could not be downloaded yet: " + e.getMessage(); }
+                        return "Signed in as " + name + ". " + got + " of FINAL FANTASY VII's achievements can unlock in this port (Casual mode).";
+                    });
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
     }
 
     // ------------------------------------------------------------------ report a problem
@@ -3542,6 +3608,12 @@ public class LauncherActivity extends Activity {
                 steamOn = steam().active();
             }
             install.steamAchievements = steamOn;
+            if (ra().signedIn()) {   // #128: RetroAchievements' set and your unlocks (Casual)
+                progress("Getting RetroAchievements");
+                try { ra().prepare(); } catch (Exception e) { android.util.Log.w(RetroAchievementsLink.TAG, "offline: " + e.getMessage()); }
+            } else {
+                new File(install.files, "achievements/ra-set.txt").delete();
+            }
             if (cloudSaves()) {
                 progress("Syncing saves with Steam Cloud");
                 syncCloudSaves();

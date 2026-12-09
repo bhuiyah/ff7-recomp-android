@@ -7,9 +7,11 @@
 // 0x9C6E4 (from the PS1 cheat codes: gil at 0x9D260 = savemap + 0xB7C). Battle and field engine
 // RAM differ between the versions and is not mirrored (yet).
 //
-// The rcheevos runtime (RetroAchievements' own evaluation library, MIT) evaluates the set; no
-// server, no account: RetroAchievements has not approved this client, and connecting before it
-// does is against their rules. The set is a local file in RA's own local-achievements format
+// The rcheevos runtime (RetroAchievements' own evaluation library, MIT) evaluates the set.
+// Signed in to RetroAchievements (#128, Casual only, as RA allows recomps since Dec 2026), the
+// set is RA's own (achievements/ra-set.txt, written by RetroAchievementsLink.java: only those
+// that read nothing but the mirrored savemap) and unlocks go to ra-pending.txt for the app to
+// send. Otherwise it is the built-in local set. Either is a file in RA's local-achievements format
 // (files/achievements/ff7-local.txt, the built-in set, rewritten at each start; your own
 // additions go in files/achievements/ff7-custom.txt, same format, ids not used by the set):
 //   1.0                      (format version)
@@ -36,10 +38,11 @@ namespace {
 constexpr uint32_t k_ps1_ram = 0x200000 + 0x400;   // main RAM, then the scratchpad (rcheevos' PS1 map)
 constexpr uint32_t k_ps1_savemap = 0x9C6E4;
 constexpr uint32_t k_savemap_size = 0x10F4;
+constexpr uint32_t k_ps1_field_id = 0x9A05C;   // the current field, u16 (RetroAchievementsLink.MIRRORS)
 
 uint8_t g_ram[k_ps1_ram];
 rc_runtime_t g_rt;
-bool g_inited, g_loaded, g_in_game;
+bool g_inited, g_loaded, g_in_game, g_ra;
 std::string g_dir;
 
 struct Ach { uint32_t id; std::string memaddr, title, description; unsigned points; };
@@ -148,9 +151,17 @@ void load_set() {
     // the built-in set, written out for the launcher (and as an example of the format)
     const std::string text = k_starter;
     if (FILE *f = fopen((g_dir + "/ff7-local.txt").c_str(), "wb")) { std::fwrite(text.data(), 1, text.size(), f); std::fclose(f); }
-    parse_set(text);
-    parse_set(read_file(g_dir + "/ff7-custom.txt"));
-    for (const std::string &l : { read_file(g_dir + "/unlocks.txt") })
+    // Signed in to RetroAchievements (#128): the launcher wrote RA's own set, only the
+    // achievements whose every read is inside the mirrored savemap (RetroAchievementsLink.java)
+    const std::string ra = read_file(g_dir + "/ra-set.txt");
+    g_ra = !ra.empty();
+    if (g_ra) {
+        parse_set(ra);
+    } else {
+        parse_set(text);
+        parse_set(read_file(g_dir + "/ff7-custom.txt"));
+    }
+    for (const std::string &l : { read_file(g_dir + (g_ra ? "/ra-unlocks.txt" : "/unlocks.txt")) })
         for (const char *p = l.c_str(); *p;) {
             g_unlocked.insert((uint32_t)std::strtoul(p, nullptr, 10));
             const char *eol = std::strchr(p, '\n');
@@ -163,8 +174,8 @@ void load_set() {
         if (r == RC_OK) active++;
         else std::fprintf(stderr, "[achievements] %u \"%s\": condition not understood (%d)\n", a.id, a.title.c_str(), r);
     }
-    std::fprintf(stderr, "[achievements] %zu in the set, %zu unlocked, %d active (local, offline)\n",
-                 g_set.size(), g_unlocked.size(), active);
+    std::fprintf(stderr, "[achievements] %zu in the set, %zu unlocked, %d active (%s)\n",
+                 g_set.size(), g_unlocked.size(), active, g_ra ? "RetroAchievements, Casual" : "local, offline");
 }
 
 const Ach *find(uint32_t id) {
@@ -177,8 +188,13 @@ void unlock(uint32_t id) {
     rc_runtime_deactivate_achievement(&g_rt, id);
     const Ach *a = find(id);
     const char *title = a ? a->title.c_str() : "?";
-    if (FILE *f = fopen((g_dir + "/unlocks.txt").c_str(), "ab")) {
+    if (FILE *f = fopen((g_dir + (g_ra ? "/ra-unlocks.txt" : "/unlocks.txt")).c_str(), "ab")) {
         std::fprintf(f, "%u\t%lld\t%s\n", id, (long long)std::time(nullptr), title);
+        std::fclose(f);
+    }
+    // for RetroAchievements: GameActivity sends these (RetroAchievementsLink.sync, Casual)
+    if (g_ra) if (FILE *f = fopen((g_dir + "/ra-pending.txt").c_str(), "ab")) {
+        std::fprintf(f, "%u\t%lld\n", id, (long long)std::time(nullptr));
         std::fclose(f);
     }
     std::fprintf(stderr, "[achievements] unlocked %u \"%s\"\n", id, title);
@@ -252,6 +268,13 @@ extern "C" void ff7_achievements_frame() {
     if (!in_game) { g_in_game = false; return; }
     // the virtual PS1 RAM: the savemap at its PS1 address
     std::memcpy(g_ram + k_ps1_savemap, (const void *)ff7_externals.savemap, k_savemap_size);
+    // the current field (PS1 0x9A05C, u16): RA's set keys most story achievements to it. The PC
+    // numbers fields as the PS1 does (flevel.lgp maplist: 133 md8_1, 154 mds7pb_1, 183
+    // chrin_1b, 231 blinst_3, ...), so the value is the same.
+    const uint16_t field = common_externals.current_field_id ? *common_externals.current_field_id : 0;
+    std::memcpy(g_ram + k_ps1_field_id, &field, 2);
+    static uint16_t last_field = 0xFFFF;
+    if (g_ra && field != last_field) { last_field = field; std::fprintf(stderr, "[achievements] field %u\n", field); }
     if (!g_in_game) {
         // entering the game from the title screen (a new game or a loaded save): nothing unlocks
         // from the load itself

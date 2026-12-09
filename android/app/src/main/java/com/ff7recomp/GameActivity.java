@@ -1014,11 +1014,35 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         else
             registerReceiver(testPad, padFilter, android.Manifest.permission.DUMP, null);
         startSteamSync();
+        startRaSync();
     }
 
     /** Steam achievements the game unlocks (files/steam/pending.txt, src/ffnx_port/steam_android.cpp)
      *  go to Steam while playing: checked every 20 s, sent when there are any (SteamLink.java). */
     private volatile boolean steamSyncRunning;
+
+    /** RetroAchievements unlocks (#128): achievements/ra-pending.txt, sent as Casual every 15 s. */
+    private volatile boolean raSyncRunning;
+
+    private void startRaSync() {
+        RetroAchievementsLink ra = new RetroAchievementsLink(this, Storage.root(this));
+        if (!ra.signedIn()) return;
+        raSyncRunning = true;
+        Thread t = new Thread(() -> {
+            while (raSyncRunning) {
+                try { Thread.sleep(15_000); } catch (InterruptedException e) { return; }
+                if (ra.waiting() == 0) continue;
+                try {
+                    java.util.List<String> got = ra.sync();
+                    if (!got.isEmpty()) Log.i(TAG, "RetroAchievements unlocks sent: " + got);
+                } catch (Exception e) {
+                    Log.w(TAG, "RetroAchievements unlocks wait for the next try: " + e.getMessage());
+                }
+            }
+        }, "ra-sync");
+        t.setDaemon(true);
+        t.start();
+    }
 
     private void startSteamSync() {
         SteamLink steam = new SteamLink(this);
@@ -1329,6 +1353,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (companionHost != null) { companionHost.finish(); companionHost = null; }
         if (current == this) current = null;
         steamSyncRunning = false;
+        raSyncRunning = false;
         displayWatching = false;
         ui.removeCallbacks(displaySample);
         ((android.hardware.input.InputManager) getSystemService(Context.INPUT_SERVICE)).unregisterInputDeviceListener(deviceListener);

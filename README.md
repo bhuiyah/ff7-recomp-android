@@ -83,7 +83,8 @@ and I would rather you know before you install it.
   downloads it from its GitHub releases and Android asks you to confirm the install.
 - Game boosters as in the console re-releases (speed, no random battles, battle enhancement).
 - Steam achievements on your own Steam account (see [Steam achievements](#steam-achievements)),
-  and a local achievement set (RetroAchievements format; offline only).
+  and RetroAchievements' own FINAL FANTASY VII set on your RetroAchievements account (Casual mode,
+  Achievements > Sign in to RetroAchievements).
 
 ## Screenshots
 
@@ -265,7 +266,9 @@ build) and `game/FFNx.log`.
 - Movies decode on the CPU (no hardware decoding yet): upscaled 30 FPS movie mods work on the
   Thor but run warmer.
 - The 120 FPS mode is experimental. It runs fields at 120; the world map and battles stay at 60.
-- RetroAchievements: offline only, until the port is approved by RetroAchievements.
+- RetroAchievements: Casual mode only (RetroAchievements' rule for recomps). 84 of the set's 207 run so far:
+  the ones that read only save data and the current field. Those reading PlayStation battle or field memory
+  show "not in this port yet".
 - Steam achievements: tested with "First Blood" on the current release; the others use FFNx's
   triggers unchanged but have not each been played through here. Steam playtime is not synced.
 - Steam Cloud saves with the PC game were tested with the current PC release (a save made on each
