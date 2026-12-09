@@ -453,6 +453,7 @@ final class GameInstall {
     boolean steamAchievements;
     boolean openGl;             // Settings > Display > Renderer: OpenGL ES instead of Vulkan
     boolean crtFilter;          // Settings > Display > CRT filter (FFNx crt_filter, an FF7Recomp edit)
+    int sharpen;                // Settings > Display > Sharpen (#132): 0 off .. 10 (FFNx sharpen, an FF7Recomp edit)
     int crtStyle;               // its style (#114): 0 classic, 1 TV, 2 sharp monitor, 3 soft TV (FFNx crt_style)
     boolean crtCurvature;       // its switches (#114 follow-up): a curved tube (FFNx crt_curvature)
     boolean crtVignette;        // and darker edges (FFNx crt_vignette)
@@ -548,6 +549,7 @@ final class GameInstall {
         toml = set(toml, "show_fps", showFps ? "true" : "false");
         toml = set(toml, "crt_filter", crtFilter ? "true" : "false");
         toml = set(toml, "crt_style", Integer.toString(crtStyle));
+        toml = set(toml, "sharpen", Integer.toString(sharpen));
         toml = set(toml, "crt_curvature", crtCurvature ? "true" : "false");
         toml = set(toml, "crt_vignette", crtVignette ? "true" : "false");
         // FFNx's version and renderer lines: debug text drawn every frame, not worth the work

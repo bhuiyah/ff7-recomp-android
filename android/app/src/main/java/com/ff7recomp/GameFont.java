@@ -88,8 +88,8 @@ final class GameFont {
     /**
      * The font as the enabled mods replace it, or null when none does (#129: a language mod draws
      * its own letters into the font, so the panels' names must be drawn with its copy). For each
-     * half, _l then _h: FFNx's hi-res texture (mods/Textures/menu/usfont_a_l_00.png or .dds, the
-     * white palette), then the .tex entry (direct/menu/usfont_a_l.tex); then a whole replaced
+     * half, _l then _h: FFNx's hi-res texture (mods/Textures/menu/usfont_a_l_14.png or .dds, the
+     * white palette; _00 is the grey one, #130), then the .tex entry (direct/menu/usfont_a_l.tex); then a whole replaced
      * menu_us.lgp; a half no mod replaces comes from the game. Call off the UI thread once the game runs (its mods are
      * loaded then); read once, shared by the panels and the battle HUD.
      */
@@ -124,7 +124,8 @@ final class GameFont {
     /** A mod's copy of one font half (256 x 256 ARGB), or null. */
     private static int[] modHalf(String name) {
         try {
-            Bitmap hi = CompanionView.modArt("menu/" + name);
+            Bitmap hi = CompanionView.modArt("menu/" + name + "#14");
+            if (hi == null) hi = CompanionView.modArt("menu/" + name);
             if (hi != null) return argb(hi);
         } catch (RuntimeException e) { Log.w(TAG, name + " texture: " + e); }
         for (String d : DIRECT) {
@@ -190,6 +191,15 @@ final class GameFont {
         Bitmap s = Bitmap.createScaledBitmap(b, 256, 256, true);
         int[] o = new int[256 * 256];
         s.getPixels(o, 0, 256, 0, 0, 256, 256);
+        // as bright as the game's own font (white bodies): a mod with only the grey letters drew dim text
+        int max = 0;
+        for (int v : o) if ((v >>> 24) >= 0xC0) max = Math.max(max, Math.max((v >> 16) & 0xFF, Math.max((v >> 8) & 0xFF, v & 0xFF)));
+        if (max >= 0x40 && max < 0xF8)
+            for (int i = 0; i < o.length; i++) {
+                int v = o[i];
+                o[i] = v & 0xFF000000 | Math.min(255, ((v >> 16) & 0xFF) * 255 / max) << 16
+                        | Math.min(255, ((v >> 8) & 0xFF) * 255 / max) << 8 | Math.min(255, (v & 0xFF) * 255 / max);
+            }
         return o;
     }
 
@@ -211,6 +221,7 @@ final class GameFont {
             for (int x = 0; x < CELL; x++)
                 if (body(argb[(hy + y) * 512 + hx + x])) { if (top < 0) top = y; bottom = y; }
         if (top < 0) return null;
+        dropOverhang(argb);
         int[] glyphW = new int[MAX_CODE + 1], glyphH = new int[MAX_CODE + 1];
         for (int c = 0; c <= MAX_CODE; c++) {
             int cx = (c % COLS) * CELL, cy = (c / COLS) * CELL, uw = 0, uh = 0;
@@ -221,6 +232,28 @@ final class GameFont {
             glyphH[c] = Math.min(Math.min(CELL, 256 - cy), uh + 1);
         }
         return new GameFont(Bitmap.createBitmap(argb, 512, 256, Bitmap.Config.ARGB_8888), glyphW, glyphH, bottom - top + 1, bottom + 1);
+    }
+
+    /** A smoothed hi-res font's letters can reach a pixel or two into the cell at their left (the j of
+     *  Enhanced Stock UI, into the i's), which made that letter as wide as its cell (#130). Clears what
+     *  touches a cell's right edge when at least 3 empty columns part it from the cell's own letter. */
+    private static void dropOverhang(int[] argb) {
+        for (int c = 0; c <= MAX_CODE; c++) {
+            int cx = (c % COLS) * CELL, cy = (c / COLS) * CELL, x = CELL - 1;
+            while (x >= 0 && !columnUsed(argb, cx + x, cy)) x--;
+            if (x < CELL - 1) continue;                 // nothing at the edge
+            while (x >= 0 && columnUsed(argb, cx + x, cy)) x--;
+            int from = x + 1, gap = 0;
+            while (x >= 0 && !columnUsed(argb, cx + x, cy)) { x--; gap++; }
+            if (CELL - from > 3 || gap < 3 || x < 0) continue;
+            for (int y = 0; y < CELL && cy + y < 256; y++)
+                for (int k = from; k < CELL; k++) argb[(cy + y) * 512 + cx + k] = 0;
+        }
+    }
+
+    private static boolean columnUsed(int[] argb, int x, int cy) {
+        for (int y = 0; y < CELL && cy + y < 256; y++) if (used(argb[(cy + y) * 512 + x])) return true;
+        return false;
     }
 
     private static ByteBuffer readAll(File f) throws IOException {

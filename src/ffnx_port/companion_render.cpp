@@ -71,12 +71,15 @@ extern "C" void ff7_companion_battle_menu_shown() { g_bm_seen_ms.store(now_ms())
 
 // ---- the game's pictures as the mods replace them (Settings > Screen > Game pictures, #79) ----
 // CompanionView asks off the UI thread: where a mod's texture for a game picture is (FFNx's
-// mods/Textures/<name>_00.<ext>), and a .dds one's pixels (a .png is read in Java).
+// mods/Textures/<name>_00.<ext>; "<name>#14": palette 14's), and a .dds one's pixels (a .png is
+// read in Java).
 extern "C" const char *ff7_mods_redirect(const char *rel, char *buf, unsigned n);   // src/mods/mods.h
 
 extern "C" int ff7_companion_art_path(const char *name, char *out, unsigned n) {
+    std::string base = name, pal = "00";
+    if (const size_t h = base.find('#'); h != std::string::npos) { pal = base.substr(h + 1); base.resize(h); }
     for (const char *ext : { "dds", "png" }) {
-        const std::string rel = std::string("mods/Textures/") + name + "_00." + ext;
+        const std::string rel = "mods/Textures/" + base + "_" + pal + "." + ext;
         if (ff7_mods_redirect(rel.c_str(), out, n)) return 1;
     }
     return 0;

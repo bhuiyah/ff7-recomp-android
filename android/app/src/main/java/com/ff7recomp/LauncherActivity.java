@@ -458,6 +458,8 @@ public class LauncherActivity extends Activity {
         ticker.removeCallbacks(buildTick);
         ticker.post(buildTick);
         testPlay(getIntent(), 0);
+        front = true;
+        clearTries = 0;
         clearModCacheAfterGame();
         if (cloudAfterGame && !busy && cloudSaves() && TestControl.gamePid(this) <= 0) {
             cloudAfterGame = false;
@@ -515,6 +517,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        front = false;
         queue.setListener(null);
         ticker.removeCallbacks(buildTick);
     }
@@ -2028,6 +2031,25 @@ public class LauncherActivity extends Activity {
             if (v == curR) rb.setChecked(true);
         }
         col.addView(rg);
+        // #132: contrast-adaptive sharpening (FFNx's post shaders, tools/ffnx_edit_android.py)
+        TextView sharpText = text("", 16, TEXT);
+        android.widget.SeekBar sharp = new android.widget.SeekBar(this);
+        sharp.setMax(10);
+        sharp.setProgress(prefs.getInt("sharpen", 0));
+        Runnable sharpLabel = () -> sharpText.setText("Sharpen: " + (sharp.getProgress() == 0 ? "off" : sharp.getProgress() * 10 + "%")
+                + "\nMakes small details crisper, with hardly any work for the device. Works with Vulkan and OpenGL ES; the TV, Sharp monitor and Soft TV styles below don't use it");
+        sharp.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int p, boolean user) {
+                if (user) prefs.edit().putInt("sharpen", p).apply();
+                sharpLabel.run();
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) { }
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) { }
+        });
+        sharpLabel.run();
+        col.addView(sharpText);
+        col.addView(sharp);
+        col.addView(space(16));
         CheckBox crt = new CheckBox(this);
         crt.setText("CRT filter\nScanlines and a phosphor mask, like an old TV (on the second screen too)");
         crt.setTextColor(TEXT);
@@ -2547,10 +2569,24 @@ public class LauncherActivity extends Activity {
         return android.os.Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
     }
 
+    private static long sPlayPressed = -15000;   // elapsedRealtime of the last Play
+    private boolean front;                       // between onResume and onPause
+    private int clearTries;
+    private final Runnable clearModCacheLater = () -> { if (front) clearModCacheAfterGame(); };
+
     /** Issue #75: empties the mod cache after a game, when "Clear it when the game closes" is on.
      *  The flag is saved, so a launcher restarted while the game ran still clears it. */
     private void clearModCacheAfterGame() {
-        if (!prefs.getBoolean("modcache_used", false) || TestControl.gamePid(this) > 0) return;
+        if (!prefs.getBoolean("modcache_used", false)) return;
+        // #131: a profile shortcut presses Play before the launcher's own first onResume, which took the
+        // game about to start for one that had ended: the cache was cleared then, not when it closed.
+        // And a game on its way out can still be listed for a moment: looked at again then.
+        boolean starting = busy || android.os.SystemClock.elapsedRealtime() - sPlayPressed < 15000;
+        if (starting || TestControl.gamePid(this) > 0) {
+            ticker.removeCallbacks(clearModCacheLater);
+            if (clearTries++ < 20) ticker.postDelayed(clearModCacheLater, 2000);
+            return;
+        }
         prefs.edit().putBoolean("modcache_used", false).apply();
         if (!prefs.getBoolean("modcache_clear_on_close", false) || install == null) return;
         File dir = modCache();
@@ -3591,6 +3627,7 @@ public class LauncherActivity extends Activity {
     private void play(String quickbootOverride) {
         if (busy || !install.hasGame()) return;
         if (!ready()) { show("game"); return; }
+        sPlayPressed = android.os.SystemClock.elapsedRealtime();
         background(() -> {
             progress("Preparing");
             String missing = install.missingMessage();
@@ -3623,6 +3660,7 @@ public class LauncherActivity extends Activity {
             FrameGen.write(install.files, prefs.getBoolean("framegen", false) && FrameGen.useful(fps) && FrameGen.dll(install.files).isFile());
             install.crtFilter = prefs.getBoolean("crt_filter", false);
             install.crtStyle = prefs.getInt("crt_style", 0);
+            install.sharpen = prefs.getInt("sharpen", 0);   // #132
             install.crtCurvature = crtCurvature(prefs);
             install.crtVignette = crtVignette(prefs);
             {   // #114: the RetroArch shader preset (Vulkan; OpenGL ES since #125)
