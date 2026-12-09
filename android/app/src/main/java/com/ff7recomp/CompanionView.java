@@ -1557,7 +1557,7 @@ public class CompanionView extends View {
 
         if (bmEnemy >= 0) { drawEnemyDetail(c, body, u, enemyAt(bmEnemy + 3)); return; }
         if (me == null || st < 0) return;
-        try { nativeBattleMenuLayout(narrow() ? 1 : 2); } catch (UnsatisfiedLinkError ignored) {}   // as drawBmList lays it out
+        try { nativeBattleMenuLayout(listPer(bm, st)); } catch (UnsatisfiedLinkError ignored) {}   // as drawBmList lays it out
         switch (st) {
         case 1: case 2: case 3: drawCommands(c, body, u, bm, st); break;
         case 0: drawTargets(c, body, u, bm); break;
@@ -1641,6 +1641,15 @@ public class CompanionView extends View {
         bmHits.add(new Hit(mo, BM_MORE, 0, 0));
     }
 
+    /** A list's entries per row: two, or one on a narrow screen. The Limits keep the game's own
+     *  columns (its Limit window is one column, so Up / Down move through them as there; KnaLL_DuR). */
+    private int listPer(JSONObject bm, int st) {
+        if (narrow()) return 1;
+        JSONObject list = bm != null ? bm.optJSONObject("list") : null;
+        if (st == 0x18 && list != null) return Math.max(1, Math.min(2, list.optInt("cols", 1)));
+        return 2;
+    }
+
     private void drawBmList(Canvas c, RectF body, float u, JSONObject bm, int st) {
         JSONObject list = bm.optJSONObject("list");
         String title = st == 4 ? "E.Skill" : st == 5 ? "Item" : st == 6 ? "Magic" : st == 7 ? "Summon" : "Limit Break";
@@ -1660,7 +1669,7 @@ public class CompanionView extends View {
             if (o != null && !o.optString("n").isEmpty()) { bmPicked = o.optString("n"); bmPickedElem = o.optInt("e"); }
         }
         boolean limit = st == 0x18;
-        int per = narrow() ? 1 : 2;
+        int per = listPer(bm, st);
         float gap = 10 * u, rowH = (limit ? 96 : 76) * u, w = (body.width() - gap * (per - 1)) / per;
         bmListBox.set(body.left, top, body.right, body.bottom);
         int n = shown.size(), rows = (n + per - 1) / per;
