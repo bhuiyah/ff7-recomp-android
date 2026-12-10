@@ -3338,6 +3338,11 @@ public class LauncherActivity extends Activity {
             int waiting = link.waiting();
             col.addView(text("Signed in as " + link.user() + "  ·  Casual mode"
                     + (waiting > 0 ? "  ·  " + waiting + " unlock" + (waiting == 1 ? "" : "s") + " waiting to be sent" : ""), 16, ACCENT));
+            if (link.signInExpired()) {
+                col.addView(text("RetroAchievements no longer accepts this sign-in (it expired, or the password changed). Sign in again: "
+                        + "you can keep playing, and your unlocks wait here until then.", 16, TEXT));
+                col.addView(button("Sign in again…", v -> raSignIn()));
+            }
             col.addView(text("This is RetroAchievements' own FINAL FANTASY VII set, made for the PlayStation version. "
                     + "Achievements that read your save data (story, party, items, materia, gil, time), where you are, the music and which battle you're in work here; "
                     + "the ones that read other PlayStation memory are marked \"not in this port yet\" and can't unlock "

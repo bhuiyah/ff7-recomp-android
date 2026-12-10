@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -56,17 +57,21 @@ final class RetroAchievementsLink {
                                       { 0x62F54, 0x62F54 + 2 }, { 0x62FF9, 0x62FF9 + 2 } };
 
     private final Context ctx;
-    private final File account, dir;
+    private final File account, expired, dir;
 
     RetroAchievementsLink(Context c, File files) {
         ctx = c;
         account = new File(c.getFilesDir(), "retroachievements.txt");   // app-private storage
+        expired = new File(c.getFilesDir(), "retroachievements.expired");
         dir = new File(files, "achievements");
     }
 
     // ------------------------------------------------------------------ account
     String user() { String[] a = readAccount(); return a == null ? null : a[0]; }
     boolean signedIn() { return readAccount() != null; }
+
+    /** RetroAchievements no longer takes the kept sign-in: unlocks wait here until the player signs in again. */
+    boolean signInExpired() { return expired.isFile(); }
 
     private String[] readAccount() {
         try {
@@ -81,11 +86,43 @@ final class RetroAchievementsLink {
         if (!r.optBoolean("Success")) throw new Exception(error(r, "RetroAchievements did not accept the sign-in."));
         String name = r.optString("User", user.trim()), token = r.optString("Token");
         if (token.isEmpty()) throw new Exception("RetroAchievements sent no token.");
+        switchOwner(name);
         Files.write(account.toPath(), (name + "\t" + token).getBytes(StandardCharsets.UTF_8));
+        expired.delete();
         return name;
     }
 
+    /** The unlocks waiting here were earned by ra-owner.txt's account. Another account signing in
+     *  must not get them: they are put aside in ra-waiting-NAME.txt and come back when their own
+     *  account signs in again. */
+    private synchronized void switchOwner(String name) throws Exception {
+        dir.mkdirs();
+        File ownerFile = new File(dir, "ra-owner.txt");
+        List<String> o = lines(ownerFile);
+        String[] a = readAccount();
+        String owner = a != null ? a[0] : o.isEmpty() ? null : o.get(0).trim();
+        if (owner != null && !owner.equalsIgnoreCase(name)) {
+            for (String f : new String[] { "ra-sending.txt", "ra-pending.txt" }) {
+                File w = new File(dir, f);
+                append(waitingFile(owner), lines(w));
+                w.delete();
+            }
+            new File(dir, "ra-unlocks.txt").delete();   // the other account's; prepare() gets this one's
+            File mine = waitingFile(name);
+            append(new File(dir, "ra-pending.txt"), lines(mine));
+            mine.delete();
+        }
+        write(ownerFile, name + "\n");
+    }
+
+    private File waitingFile(String user) {
+        return new File(dir, "ra-waiting-" + user.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_-]", "_") + ".txt");
+    }
+
     void signOut() {
+        String[] a = readAccount();
+        if (a != null) try { write(new File(dir, "ra-owner.txt"), a[0] + "\n"); } catch (Exception e) { Log.w(TAG, "owner: " + e); }
+        expired.delete();
         account.delete();
         new File(dir, "ra-set.txt").delete();   // the game goes back to the local set
     }
@@ -97,9 +134,11 @@ final class RetroAchievementsLink {
         String[] a = readAccount();
         if (a == null) { new File(dir, "ra-set.txt").delete(); return null; }
         dir.mkdirs();
-        sync();                                                    // anything still waiting
         JSONObject r = post("patch", "u", a[0], "t", a[1], "g", String.valueOf(GAME_ID));
+        if (signInRefused(r)) throw expired();
         if (!r.optBoolean("Success", r.has("PatchData"))) throw new Exception(error(r, "Could not get the achievement set."));
+        expired.delete();                                          // the sign-in works
+        sync();                                                    // anything still waiting
         JSONObject p = r.getJSONObject("PatchData");
         if (p.optInt("ConsoleID") != CONSOLE_PS1 || !p.optString("Title").trim().equalsIgnoreCase("final fantasy vii"))
             throw new Exception("RetroAchievements game " + GAME_ID + " is \"" + p.optString("Title") + "\", not FINAL FANTASY VII.");
@@ -123,6 +162,8 @@ final class RetroAchievementsLink {
         // your unlocks (Casual and Hardcore both count as done here)
         Set<Long> done = new LinkedHashSet<>();
         JSONObject s = post("startsession", "u", a[0], "t", a[1], "g", String.valueOf(GAME_ID), "l", RCHEEVOS);
+        if (signInRefused(s)) throw expired();
+        if (!s.optBoolean("Success", s.has("Unlocks"))) throw new Exception(error(s, "Could not get your unlocks."));   // keep the last known ones
         for (String k : new String[] { "Unlocks", "HardcoreUnlocks" }) {
             JSONArray u = s.optJSONArray(k);
             for (int i = 0; u != null && i < u.length(); i++) { long id = u.getJSONObject(i).optLong("ID"); if (id < WARNING_IDS) done.add(id); }
@@ -142,12 +183,12 @@ final class RetroAchievementsLink {
      *  carry a d (delta), p (prior), b (BCD) or ~ (inverted) prefix. */
     static boolean runnable(String mem) {
         if (mem.isEmpty()) return false;
-        if (Pattern.compile("(^|[_S])I:").matcher(mem).find()) return false;   // AddAddress: a pointer
-        Matcher m = Pattern.compile("(?<![0-9A-Za-z])[dpb~]?(0x[ HXLUMNOPQRSTKWIJG]?|f[FBHIMX])([0-9a-fA-F]+)").matcher(mem);
+        if (Pattern.compile("(^|[_S])I:", Pattern.CASE_INSENSITIVE).matcher(mem).find()) return false;   // AddAddress: a pointer
+        Matcher m = Pattern.compile("(?<![0-9A-Za-z])[dpb~]?(0x[ HXLUMNOPQRSTKWIJG]?|f[FBHIMX])([0-9a-fA-F]+)", Pattern.CASE_INSENSITIVE).matcher(mem);   // 0xh1234 is a read too
         boolean any = false;
         while (m.find()) {
-            String k = m.group(1);
-            char size = k.length() > 2 ? k.charAt(2) : k.startsWith("f") ? 'X' : ' ';
+            String k = m.group(1).toLowerCase(Locale.ROOT);
+            char size = k.length() > 2 ? Character.toUpperCase(k.charAt(2)) : k.startsWith("f") ? 'X' : ' ';
             int bytes = "HMNOPQRSTLUK".indexOf(size) >= 0 ? 1 : "WJ".indexOf(size) >= 0 ? 3 : "XG".indexOf(size) >= 0 || k.startsWith("f") ? 4 : 2;
             long addr;
             try { addr = Long.parseLong(m.group(2), 16); } catch (NumberFormatException e) { return false; }
@@ -162,12 +203,27 @@ final class RetroAchievementsLink {
     // ------------------------------------------------------------------ unlocks
     int waiting() { return lines(new File(dir, "ra-pending.txt")).size() + lines(new File(dir, "ra-sending.txt")).size(); }
 
-    /** Sends the game's unlocks (ra-pending.txt, "id TAB unix time"), always as Casual (h=0). */
+    /** RetroAchievements refused the account, not the request: a token that expired or was reset. */
+    private static boolean signInRefused(JSONObject r) {
+        if (r.optBoolean("Success")) return false;
+        int http = r.optInt("Status", r.optInt("_http"));
+        return http == 401 || Pattern.compile("credential|token|log ?in", Pattern.CASE_INSENSITIVE)
+                .matcher(r.optString("Error") + " " + r.optString("Code")).find();
+    }
+
+    private Exception expired() {
+        try { write(expired, "1\n"); } catch (Exception e) { Log.w(TAG, "expired: " + e); }
+        return new Exception("RetroAchievements needs you to sign in again (Achievements page). Your unlocks are kept until then.");
+    }
+
+    /** Sends the game's unlocks (ra-pending.txt, "id TAB unix time"), always as Casual (h=0). An
+     *  unlock is dropped only when RA has it or refuses that achievement itself; with no
+     *  connection, a busy server or an expired sign-in it waits. */
     synchronized List<String> sync() throws Exception {
         String[] a = readAccount();
         List<String> sent = new ArrayList<>();
         File pending = new File(dir, "ra-pending.txt"), sending = new File(dir, "ra-sending.txt");
-        if (a == null) return sent;
+        if (a == null || signInExpired()) return sent;
         // taken whole (a rename): the game's next unlock starts a new ra-pending.txt
         if (!sending.isFile() && pending.isFile() && !pending.renameTo(sending)) return sent;
         List<String> left = new ArrayList<>(), todo = lines(sending);
@@ -183,15 +239,13 @@ final class RetroAchievementsLink {
                 String err = r.optString("Error");
                 Log.i(TAG, "unlock " + id + " (Casual): " + (r.optBoolean("Success") ? "sent" : err));
                 if (r.optBoolean("Success") || err.toLowerCase().contains("already")) sent.add(id);
+                else if (signInRefused(r)) { failed = expired(); left.add(line); }
+                else if (r.optInt("_http") == 429 || r.optInt("_http") >= 500) { failed = new Exception("RetroAchievements is busy: " + err); left.add(line); }
                 else { Log.w(TAG, "unlock " + id + " refused: " + err); sent.add(id); }   // refused for good: don't retry forever
             } catch (Exception e) { failed = e; left.add(line); }
         }
         // what could not be sent goes back (appended, as the game does)
-        if (!left.isEmpty()) {
-            try (java.io.FileOutputStream o = new java.io.FileOutputStream(pending, true)) {
-                o.write((String.join("\n", left) + "\n").getBytes(StandardCharsets.UTF_8));
-            }
-        }
+        append(pending, left);
         sending.delete();
         if (failed != null && sent.isEmpty()) throw failed;
         return sent;
@@ -229,7 +283,7 @@ final class RetroAchievementsLink {
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         String text = in == null ? "" : new String(readAll(in), StandardCharsets.UTF_8);
         c.disconnect();
-        try { return new JSONObject(text); }
+        try { return new JSONObject(text).put("_http", code); }
         catch (Exception e) { throw new Exception("RetroAchievements answered " + code + (text.isEmpty() ? "" : ": " + text.substring(0, Math.min(120, text.length())))); }
     }
 
@@ -268,6 +322,13 @@ final class RetroAchievementsLink {
             }
         } catch (Exception ignored) { }
         return out;
+    }
+
+    private static void append(File f, List<String> add) throws Exception {
+        if (add.isEmpty()) return;
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f, true)) {
+            o.write((String.join("\n", add) + "\n").getBytes(StandardCharsets.UTF_8));
+        }
     }
 
     private static void write(File f, String s) throws Exception {
