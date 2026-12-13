@@ -121,6 +121,32 @@ extern "C" void *ff7_platform_window(int *width, int *height) {
 // Audio while the game is paused for want of a surface (src/hle/ff7_dsound.c, FFNx's audio).
 extern "C" void ff7_dsound_suspend(int on) __attribute__((weak));
 extern "C" void ff7r_ffnx_audio_suspend(int on) __attribute__((weak));
+// FFNx's sound goes out through SoLoud's miniaudio device (an AAudio stream). Muting it
+// (ff7r_ffnx_audio_suspend) left the stream running: it went on mixing silence, and an open
+// output stream keeps the device from sleeping, so a game left asleep drained the battery in
+// hours (GitHub #135). The device is now stopped while the game waits and started again when
+// it goes on. SoLoud keeps it in SoLoud::gDevice (soloud_miniaudio.cpp); only its address is
+// used here.
+namespace SoLoud { extern unsigned char gDevice __attribute__((weak)); }
+extern "C" int ma_device_stop(void *device) __attribute__((weak));
+extern "C" int ma_device_start(void *device) __attribute__((weak));
+extern "C" int ma_device_is_started(const void *device) __attribute__((weak));
+namespace {
+bool g_ma_stopped;
+void ffnx_audio_device(bool on) {
+    if (!&SoLoud::gDevice || !ma_device_stop || !ma_device_start || !ma_device_is_started) return;
+    if (!on) {
+        if (!ma_device_is_started(&SoLoud::gDevice)) return;
+        const int r = ma_device_stop(&SoLoud::gDevice);
+        g_ma_stopped = r == 0;
+        std::fprintf(stderr, "[ff7] FFNx audio stream stopped (%d)\n", r);
+    } else if (g_ma_stopped) {
+        g_ma_stopped = false;
+        const int r = ma_device_start(&SoLoud::gDevice);
+        std::fprintf(stderr, "[ff7] FFNx audio stream started (%d)\n", r);
+    }
+}
+}
 
 // The renderer, once a frame before presenting (FFNx's Renderer::draw): returns the window
 // to draw into. While the app has no surface (asleep, in the background) the game waits
@@ -136,7 +162,9 @@ extern "C" void *ff7_platform_frame_window(void) {
         std::fprintf(stderr, "[ff7] no surface (asleep or in the background): game paused\n");
         if (ff7_dsound_suspend) ff7_dsound_suspend(1);
         if (ff7r_ffnx_audio_suspend) ff7r_ffnx_audio_suspend(1);
+        ffnx_audio_device(false);
         g_win_cv.wait(lk, [] { return g_window != nullptr; });
+        ffnx_audio_device(true);
         if (ff7r_ffnx_audio_suspend) ff7r_ffnx_audio_suspend(0);
         if (ff7_dsound_suspend) ff7_dsound_suspend(0);
         g_parked = false;
