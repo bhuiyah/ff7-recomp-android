@@ -180,12 +180,61 @@ final class Storage {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODS, to != null ? to.getAbsolutePath() : "").commit();
     }
 
+    // ---- The mod cache on internal storage (GitHub #136) ------------------------------------
+    // The game unpacks the .iro files it uses into the mod cache. On an SD card that went through
+    // Android's FUSE layer to a vfat card mounted dirsync: on the Thor 8 MB/s written and 18 ms per
+    // new file, against 700 MB/s and 0.2 ms in the app's internal folder, so each field or battle
+    // seen for the first time (every one after an app update, which empties the cache) waited
+    // seconds for its textures. With the files elsewhere the cache now stays in the app's internal
+    // folder, when there is room for it, under a size limit (modCacheLimitMb).
+
+    static final String KEY_CACHE_INTERNAL = "modcache_internal";
+    static final long CACHE_INTERNAL_FREE = 3L << 30;   // free internal space needed to start one there
+    static final int CACHE_INTERNAL_LIMIT_MB = 2048;     // its limit when the player set none
+
+    /** The mod cache with the files: <root>/modcache. */
+    static File modCacheWithFiles(Context c) { return new File(root(c), "modcache"); }
+
+    /** The mod cache in the app's internal folder, or null when the files are there anyway. */
+    static File modCacheInternal(Context c) {
+        File in = internalRoot(c);
+        if (in == null || within(root(c), in)) return null;
+        return new File(in, "modcache");
+    }
+
+    /** Where the game unpacks mod files: the internal folder when the files are on an SD card or in
+     *  a folder of their own (setting on, and room for it or already there), else with the files. */
+    static File modCacheDir(Context c) {
+        File in = modCacheInternal(c);
+        boolean want = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_CACHE_INTERNAL, true);
+        if (in != null && want && (in.isDirectory() || (in.getParentFile() != null && in.getParentFile().getUsableSpace() >= CACHE_INTERNAL_FREE)))
+            return in;
+        return modCacheWithFiles(c);
+    }
+
+    /** The size limit the game keeps the cache under (MB, 0 = none): the player's, or 2 GB for an
+     *  internal cache the player set no limit for. */
+    static int modCacheLimitMb(Context c, int chosen) {
+        if (chosen > 0) return chosen;
+        File in = modCacheInternal(c);
+        return in != null && in.equals(modCacheDir(c)) ? CACHE_INTERNAL_LIMIT_MB : 0;
+    }
+
+    /** The mod cache not in use now (moved, or the setting changed), or null: emptied at Play. */
+    static File modCacheUnused(Context c) {
+        File in = modCacheInternal(c);
+        if (in == null) return null;
+        File used = modCacheDir(c), other = used.equals(in) ? modCacheWithFiles(c) : in;
+        return other.exists() ? other : null;
+    }
+
     /** For the native mod code in this process (src/mods, src/host): where profile.xml and the
      *  rest of the files are. Call before anything native reads mods. */
     static void exportEnv(Context c) {
         try {
             android.system.Os.setenv("FF7_MODS_DIR", new File(modsRoot(c), "mods").getAbsolutePath(), true);
             android.system.Os.setenv("FF7_FILES_DIR", root(c).getAbsolutePath(), true);
+            android.system.Os.setenv("FF7_MODCACHE_DIR", modCacheDir(c).getAbsolutePath(), true);   // #136
         } catch (android.system.ErrnoException e) {
             android.util.Log.w("FF7Recomp", "setenv: " + e);
         }

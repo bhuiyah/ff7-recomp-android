@@ -110,6 +110,9 @@ int ff7_boot_and_run(const char *game_dir) {
             const char *md = getenv("FF7_MODS_DIR");
             if (md && *md) snprintf(profile, sizeof profile, "%s/profile.xml", md);
             snprintf(cache, sizeof cache, "%s/modcache", cwd);
+            /* GitHub #136: with the files on an SD card the launcher keeps the cache in internal storage */
+            const char *mc = getenv("FF7_MODCACHE_DIR");
+            if (mc && *mc) snprintf(cache, sizeof cache, "%s", mc);
             ff7_mods_load(profile, cache);
         }
     }

@@ -2434,8 +2434,9 @@ public class LauncherActivity extends Activity {
         return scroll(col);
     }
 
-    /** files/modcache: the game extracts the files it uses from .iro mods there (src/mods/mods.cpp). */
-    private File modCache() { return new File(install.files, "modcache"); }
+    /** The mod cache: the game extracts the files it uses from .iro mods there (src/mods/mods.cpp).
+     *  files/modcache, or the app's internal folder when the files are on an SD card (#136). */
+    private File modCache() { return Storage.modCacheDir(this); }
 
     /** A mod's folder in the mod cache, as mods.cpp names it: its file name in ASCII lower case. */
     static String cacheName(String file) {
@@ -2457,8 +2458,8 @@ public class LauncherActivity extends Activity {
                 + "Folders of mods you remove are deleted when the game starts. Clearing it is safe: the files are unpacked again as the game needs them.", 14, DIM));
         TextView size = text("Size: counting…", 15, TEXT);
         col.addView(size);
-        File dir = modCache();
-        Runnable count = () -> new Thread(() -> {
+        Runnable count = () -> new Thread(() -> {   // modCache(): the setting below can move it (#136)
+            File dir = modCache();
             long n = dir.exists() ? Storage.size(dir) : 0;
             runOnUiThread(() -> size.setText("Size: " + ModDownloader.human(n)));
         }, "modcache-size").start();
@@ -2471,7 +2472,7 @@ public class LauncherActivity extends Activity {
                     .setPositiveButton("Clear", (x, w) -> {
                         size.setText("Size: clearing…");
                         new Thread(() -> {
-                            ModDownloader.deleteTree(dir);
+                            ModDownloader.deleteTree(modCache());
                             runOnUiThread(count);
                         }, "modcache-clear").start();
                     })
@@ -2511,6 +2512,20 @@ public class LauncherActivity extends Activity {
         refresh.setChecked(prefs.getBoolean("cache_refresh", true));
         refresh.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("cache_refresh", on).apply());
         col.addView(refresh);
+        if (Storage.modCacheInternal(this) != null) {   // #136: the files are on an SD card or in a folder of their own
+            CheckBox internal = new CheckBox(this);
+            internal.setText("Keep it in internal storage\nYour game files are on an SD card or in a folder of their own. Places load "
+                    + "much faster with the mod cache in the device's internal storage, which is much quicker to write. "
+                    + "With no size limit chosen above it stays under " + (Storage.CACHE_INTERNAL_LIMIT_MB / 1024) + " GB there");
+            internal.setTextColor(TEXT);
+            internal.setTextSize(16);
+            internal.setChecked(prefs.getBoolean(Storage.KEY_CACHE_INTERNAL, true));
+            internal.setOnCheckedChangeListener((b, on) -> {
+                prefs.edit().putBoolean(Storage.KEY_CACHE_INTERNAL, on).commit();
+                count.run();
+            });
+            col.addView(internal);
+        }
         return col;
     }
 
@@ -2521,7 +2536,9 @@ public class LauncherActivity extends Activity {
      *  is kept: its entries are keyed by the shaders' contents and checked by the driver, so a
      *  changed shader never reuses an old one. Runs at Play, before the game opens the cache. */
     private void refreshCaches() {
-        if (!prefs.getBoolean("cache_refresh", true) || TestControl.gamePid(this) > 0) return;
+        if (TestControl.gamePid(this) > 0) return;
+        placeModCache();
+        if (!prefs.getBoolean("cache_refresh", true)) return;
         File cache = modCache(), stampsFile = new File(install.files, "modcache.stamps");
         long ver = 0;
         try { ver = appVersionCode(); } catch (Exception ignored) { }
@@ -2562,6 +2579,21 @@ public class LauncherActivity extends Activity {
         try (java.io.OutputStream o = new java.io.FileOutputStream(stampsFile)) {
             o.write(now.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception e) { android.util.Log.w("FF7Launcher", "modcache.stamps: " + e); }
+    }
+
+    /** #136: the mod cache's folder is made at Play, so the game (Storage.exportEnv in its process)
+     *  picks the same one; a cache no longer used (the files moved, or the setting changed) is
+     *  deleted in the background: on an SD card that takes a while. */
+    private void placeModCache() {
+        File cache = modCache();
+        if (!cache.isDirectory() && !cache.mkdirs()) android.util.Log.w("FF7Launcher", "cannot create " + cache);
+        File old = Storage.modCacheUnused(this);
+        if (old == null) return;
+        new Thread(() -> {
+            long n = Storage.size(old);
+            ModDownloader.deleteTree(old);
+            android.util.Log.i("FF7Launcher", "unused mod cache " + old + " deleted (" + ModDownloader.human(n) + ")");
+        }, "modcache-move").start();
     }
 
     private long appVersionCode() throws Exception {
@@ -3680,7 +3712,7 @@ public class LauncherActivity extends Activity {
             install.writeFfnxToml(fps == 5 ? 3 : fps, boosterSpeed() > 1, aspect == 3 ? 2 : aspect, prefs.getBoolean("show_fps", false), library.mods,
                                   renderScaleCap());
             refreshCaches();                                                   // #106
-            install.writeModCacheLimit(prefs.getInt("modcache_limit_mb", 0));   // #75
+            install.writeModCacheLimit(Storage.modCacheLimitMb(this, prefs.getInt("modcache_limit_mb", 0)));   // #75, #136
             prefs.edit().putBoolean("modcache_used", true).apply();
             install.writeQuickboot(quickbootOverride != null ? quickbootOverride : prefs.getString("quickboot", ""));
             install.writeBoosters(speedText(boosterSpeed10()), prefs.getInt("speed_steps", 0), prefs.getBoolean("no_encounters", false), prefs.getBoolean("battle_plus", false),

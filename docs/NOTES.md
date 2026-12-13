@@ -1414,3 +1414,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   ra-unlocks.txt. runnable() matches case-insensitively (0xh1234, i:).
 - Tested on the PC: the class compiled with stubs against a local HTTP server (expired, busy, account switch and
   back, unknown achievement). Thor: the real sign-in, 109 of 207, game starts.
+
+## 2026-12-13: the mod cache stays in internal storage when the files are on an SD card (2.0.42; issue #136)
+- #136 (Retroid Pocket Nova, game files on a SanDisk SD card, 13 mods with SYW Unified Field Textures): 3-10 s per field
+  change and a freeze at each battle start. The log showed the game at 10-35 % speed during loads with cheap frames:
+  the time went to files. Each .iro file the game uses is unpacked into <files>/modcache, which was on the SD card, and
+  an app update empties it (#106), so every place was new.
+- Thor's SD card (vfat, dirsync, through Android's FUSE: there is no bind mount for Android/data on a public volume):
+  8.2 MB/s written, 18 ms per new file, 0.9 ms per missing-file stat; the internal app folder: 707 MB/s, 0.2 ms, 0.04 ms.
+- Storage.modCacheDir: with the files on an SD card or in a custom folder, the cache is <internal app folder>/modcache
+  (setting "Keep it in internal storage", on by default; needs 3 GB free to start one there), passed to the game as
+  FF7_MODCACHE_DIR (exportEnv; ff7_boot.c). With no limit chosen it is kept under 2 GB (modCacheLimitMb). The cache
+  folder is made at Play (placeModCache) so both processes pick the same one; the unused one is deleted in the background.
+- Thor A/B, same start (Continue into a field with 14 mods, empty cache, the iro files on internal storage both times;
+  env.txt FF7_MODCACHE_DIR pointing at the SD card for A): first frame 8.3-10.0 s -> 1.7 s, field 27.3-30.5 s -> 9.4 s
+  (twice each). The SD branch of modCacheDir itself was not run on the Thor (its files are internal).
