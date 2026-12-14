@@ -70,6 +70,10 @@ and I would rather you know before you install it.
 - On the AYN Thor's bottom screen: party status, location, enemy HP in battle, a touch deck
   (menu, save/load state, speed, random battles, battle enhancement); it dims during cutscenes.
   On the world map it shows the map with where the party is, drawn from your own game files.
+  In a field it shows the area's own map (the **Auto** and **Map** tabs): the floor, exits named
+  after where they lead, items, materia and save points, the other people, and you with the way
+  you face and a trail of where you walked. Each map is made on the device from the field the game
+  has just loaded, and turned so that up on the map is into the screen.
   **Settings** → **Screen** → **Use the second screen** off leaves the bottom screen to other apps
   (a guide, a browser).
 - In battle the bottom screen is a touch battle menu: whose turn it is, Attack (or Limit), the

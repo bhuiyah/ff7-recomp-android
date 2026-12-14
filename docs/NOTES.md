@@ -1429,3 +1429,25 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Thor A/B, same start (Continue into a field with 14 mods, empty cache, the iro files on internal storage both times;
   env.txt FF7_MODCACHE_DIR pointing at the SD card for A): first frame 8.3-10.0 s -> 1.7 s, field 27.3-30.5 s -> 9.4 s
   (twice each). The SD branch of modCacheDir itself was not run on the Thor (its files are internal).
+
+## 2026-12-14: 2.0.43 -- a live area map on the bottom screen (asked for FF7, FF8 and FF9)
+- src/ffnx_port/areamap.cpp: when the loaded field changes (field id, or a hash of the walkmesh and gateways in the
+  field buffer at 0xCFF594, field_level_data_pointer), that field's own data becomes a map, once per field, published
+  with a revision. Sections: 1 camera (row 0 = screen right on the floor: the map is turned so up is into the
+  screen), 4 walkmesh (triangles; edges with no neighbour are walls), 7 triggers (12 gateways at +0x38, 24 bytes
+  each, 0x7FFF unused), 0 scripts (walked with Makou Reactor's opcode lengths: MPNAM place name, STITM/SMTRA/GOLDu
+  pickups in entities without PC, XYZI position, LINE+MAPJUMP exits, CHAR model index; save points are the
+  entities named save*). md1stin parses in 4 ms, Wall Market (mrkt2) in 19 ms.
+- Exit labels: the destination's field file from data/field/flevel.lgp (maplist -> file, LZS), its LAST MPNAM
+  (nmkin_3/4 name "No.5 Reactor" first and "No.1 Reactor" second, by story moment); the names the game showed
+  (savemap +0xF0C, 2 s into a field) are kept in <game>/areamap-names.txt and win.
+- Live: field models at *(0xCC0B60), 0x88 each: position s32 x,y at +0x0C/+0x10 (4096 = 1), direction byte +0x36,
+  visible +0x62 (from the VISI handler 0x618A01). Facing checked on the Thor by walking up/left/right. Visibility is
+  not "item taken" in FF7 (md1stin's guards keep their potions visible), so no "off" list.
+- Shared JSON with FF8/FF9 (and PSXRecomp's 0-5): geometry {rev,id,name,s:[[kind,sub,v...,label]]}, kinds 0 floor,
+  4 exit box, 5 item (sub 0 item, 1 materia, 2 gil), 6 chest, 7 save, 8 exit line, 9 wall; live
+  "map":{rev,id,p:[x,z,deg],a:[[x,z]]} in the snapshot; geometry through nativeMapGeometry when rev changes.
+- View (AreaMap.java + CompanionView.drawAreaMap): Auto in a field and the Map tab; eased framing, facing cone,
+  breadcrumbs, exit labels kept apart and out of the name banner, no names on pickups (the user's choice in FF9).
+- Thor: md1stin, md1_1 (Midgar), mrkt2 (Wall Market, 9 exits), nmkin_2/nmkin_4 (Reactor, save point), mds7st1
+  (Train Graveyard, 5 items).

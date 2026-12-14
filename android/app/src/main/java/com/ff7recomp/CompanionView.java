@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -46,6 +47,8 @@ public class CompanionView extends View {
     /** Where a mod replaces a game file (path relative to the game folder); null if none does. */
     static native String nativeModPath(String rel);
     private static native int[] nativeArtPixels(String path);
+    /** The area map's geometry (src/ffnx_port/areamap.cpp), read when the snapshot's map.rev changes. */
+    private static native String nativeMapGeometry();
 
     private static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6;   // companion.cpp / boosters.cpp
     private static final int PAD_Y = 0x8000;   // Triangle: the game's main menu
@@ -278,6 +281,10 @@ public class CompanionView extends View {
                 }, "mod-font").start();
             }
             updateDim(state.optInt("cine") == 1);
+            String md = state.optString("mode");
+            if ("field".equals(md) || "world".equals(md)) lastPlay = md;
+            JSONObject mp = state.optJSONObject("map");
+            if (mp != null && mp.optInt("rev") != area.rev) area.load(nativeMapGeometry());
             if (guide == null && android.os.SystemClock.uptimeMillis() - guideCheckedAt > 2000) refreshGuide();
             String gs = GuideInstaller.status;
             if (gs != null && System.currentTimeMillis() < GuideInstaller.statusUntil) { flash = gs; flashUntil = GuideInstaller.statusUntil; }
@@ -575,6 +582,7 @@ public class CompanionView extends View {
         if (tab > 0) return tab;                       // TABS[i] is view i past Auto
         if ("battle".equals(mode)) return V_ENEMIES;
         if ("world".equals(mode)) return V_MAP;
+        if ("field".equals(mode) && area.rev > 0) return V_MAP;   // the area map
         return V_ITEMS;
     }
 
@@ -922,6 +930,11 @@ public class CompanionView extends View {
     /** The world map with where the party and its vehicles are (from the savemap when the party
      *  is not on the world map now). */
     private float drawMap(Canvas c, RectF in, float u) {
+        // in a field (or its menu), the field's own map
+        if (area.rev > 0 && "field".equals(lastPlay) && !"world".equals(state.optString("mode"))) {
+            drawAreaMap(c, in, u);
+            return in.bottom;
+        }
         android.graphics.Bitmap map = gameMap != null ? gameMap : worldMap;
         if (map == null) {
             label(c, "The world map appears after the game files are found", in.centerX(), in.top + 70 * u, 28 * u, DIM, Paint.Align.CENTER);
@@ -1003,6 +1016,303 @@ public class CompanionView extends View {
             }
         }
         return in.bottom;
+    }
+
+    // ---- the area map (a field's own map: AreaMap, src/ffnx_port/areamap.cpp) ------------------
+    private final AreaMap area = new AreaMap();
+    private String lastPlay = "";                     // field or world: what the menu was opened from
+    private int framedRev;
+    private final RectF frame = new RectF();          // the map units in view, eased toward the area's
+    private float pX, pZ, pDeg;                       // the player, eased
+    private boolean pSeen;
+    private long lastMapNs;
+    private final float[] trail = new float[96];      // breadcrumbs (x, z), a ring
+    private int trailHead, trailN;
+    private long lastCrumb;
+    private final Path mapPath = new Path();
+
+    private void drawAreaMap(Canvas c, RectF in, float u) {
+        final long now = System.nanoTime();
+        final float dt = lastMapNs == 0 ? 0.016f : Math.min(0.1f, (now - lastMapNs) / 1e9f);
+        lastMapNs = now;
+        final float T = (android.os.SystemClock.uptimeMillis() % 1000000) / 1000f;
+        JSONObject live = state.optJSONObject("map");
+        JSONArray p = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("p") : null;
+        // a new area: framing eases over from the last one, the trail starts again
+        RectF want = new RectF(area.bounds);
+        float mx = Math.max(want.width(), 600) * 0.06f + 60, mz = Math.max(want.height(), 600) * 0.06f + 60;
+        want.inset(-mx, -mz);
+        if (framedRev != area.rev) {
+            if (framedRev == 0 || frame.isEmpty()) frame.set(want);
+            framedRev = area.rev;
+            trailN = 0;
+            pSeen = false;
+        }
+        RectF v = new RectF(in.left, in.top + 4 * u, in.right, in.bottom - 44 * u);   // a legend row below
+        float k = Math.min(1, dt * 3.5f);
+        frame.left += (want.left - frame.left) * k; frame.right += (want.right - frame.right) * k;
+        frame.top += (want.top - frame.top) * k; frame.bottom += (want.bottom - frame.bottom) * k;
+        final float sc = Math.min(v.width() / Math.max(1, frame.width()), v.height() / Math.max(1, frame.height()));
+        final float ox = v.centerX() - frame.centerX() * sc, oz = v.centerY() + frame.centerY() * sc;
+        final float fade = Math.min(1, (android.os.SystemClock.uptimeMillis() - area.loadedAt) / 450f);
+        if (p != null) {
+            float x = p.optInt(0), z = p.optInt(1), d = p.optInt(2);
+            if (!pSeen) { pX = x; pZ = z; pDeg = d; pSeen = true; }
+            float pk = Math.min(1, dt * 12);
+            pX += (x - pX) * pk; pZ += (z - pZ) * pk;
+            float dd = ((d - pDeg) % 360 + 540) % 360 - 180;           // the short way round
+            pDeg = (pDeg + dd * Math.min(1, dt * 14) + 360) % 360;
+        }
+
+        c.save();
+        c.clipRect(v);
+        // a faint grid, in map units
+        fill.setShader(null);
+        fill.setColor(0x10FFFFFF);
+        float step = 250 * sc;
+        if (step > 18 * u) {
+            for (float gx = ox + (float) Math.floor((v.left - ox) / step) * step; gx < v.right; gx += step) c.drawRect(gx, v.top, gx + 1, v.bottom, fill);
+            for (float gy = oz + (float) Math.floor((v.top - oz) / step) * step; gy < v.bottom; gy += step) c.drawRect(v.left, gy, v.right, gy + 1, fill);
+        }
+        // floor and walls
+        c.save();
+        c.translate(ox, oz);
+        c.scale(sc, -sc);
+        fill.setColor(Color.argb((int) (120 * fade), 70, 120, 220));
+        c.drawPath(area.floor, fill);
+        stroke.setColor(Color.argb((int) (40 * fade), 160, 200, 255));
+        stroke.setStrokeWidth(1 * u / sc);
+        c.drawPath(area.floor, stroke);
+        stroke.setColor(Color.argb((int) (230 * fade), 220, 220, 240));
+        stroke.setStrokeWidth(3.2f * u / sc);
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+        c.drawPath(area.walls, stroke);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+        c.restore();
+
+        // the trail
+        if (pSeen) {
+            long ms = android.os.SystemClock.uptimeMillis();
+            if (ms - lastCrumb > 220) {
+                lastCrumb = ms;
+                int last = (trailHead + trailN - 1) % 48;
+                if (trailN == 0 || Math.hypot(trail[2 * last] - pX, trail[2 * last + 1] - pZ) > 40) {
+                    int at = (trailHead + trailN) % 48;
+                    trail[2 * at] = pX; trail[2 * at + 1] = pZ;
+                    if (trailN < 48) trailN++; else trailHead = (trailHead + 1) % 48;
+                }
+            }
+            for (int i = 0; i < trailN; i++) {
+                int at = (trailHead + i) % 48;
+                fill.setColor(Color.argb((int) (30 + 140f * i / Math.max(1, trailN)), 245, 200, 74));
+                c.drawCircle(ox + trail[2 * at] * sc, oz - trail[2 * at + 1] * sc, 3.5f * u, fill);
+            }
+        }
+
+        // what is hidden now (an item already taken)
+        java.util.HashSet<Integer> off = new java.util.HashSet<>();
+        JSONArray offs = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("off") : null;
+        for (int i = 0; offs != null && i < offs.length(); i++) off.add(offs.optInt(i));
+
+        // the other characters
+        JSONArray ac = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("a") : null;
+        for (int i = 0; ac != null && i < ac.length(); i++) {
+            JSONArray a = ac.optJSONArray(i);
+            if (a == null) continue;
+            float X = ox + a.optInt(0) * sc, Y = oz - a.optInt(1) * sc;
+            fill.setColor(0xFF0B1A4E);
+            c.drawCircle(X, Y, 8 * u, fill);
+            fill.setColor(0xFFB8C8E8);
+            c.drawCircle(X, Y, 6 * u, fill);
+        }
+        // the name banner's place once settled: exit labels keep out of it
+        String nm = state.optString("loc", "");                  // what the game calls the place now
+        if (nm.startsWith("Menu - ")) nm = nm.substring(7);
+        if (nm.isEmpty()) nm = area.name;
+        RectF banner = new RectF();
+        if (!nm.isEmpty()) {
+            banner.set(v.left + 6 * u, v.top + 4 * u, v.left + 6 * u + measure(nm, 26 * u) + 28 * u, v.top + 4 * u + 26 * u + 22 * u);
+        }
+        // exits: gold gates that breathe, with where they lead (labels kept apart)
+        List<RectF> placed = new ArrayList<>();
+        placed.add(banner);
+        float br = 0.6f + 0.4f * (float) Math.sin(T * 2.6);
+        for (AreaMap.Mark m : area.marks) {
+            if (m.kind != 4 && m.kind != 8) continue;
+            RectF b;
+            if (m.kind == 8) {                         // a line: drawn as a thick glowing bar
+                float ax = ox + m.x * sc, ay = oz - m.z * sc, bx = ox + m.w * sc, by = oz - m.d * sc;
+                b = new RectF(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by));
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                stroke.setStrokeWidth(22 * u);
+                stroke.setColor(Color.argb((int) (90 * br * fade), 245, 200, 74));
+                c.drawLine(ax, ay, bx, by, stroke);
+                stroke.setStrokeWidth(9 * u);
+                stroke.setColor(Color.argb((int) (240 * fade), 245, 200, 74));
+                c.drawLine(ax, ay, bx, by, stroke);
+                stroke.setStrokeCap(Paint.Cap.BUTT);
+                if (b.width() < 10 * u) b.inset((b.width() - 10 * u) / 2, 0);
+                if (b.height() < 10 * u) b.inset(0, (b.height() - 10 * u) / 2);
+            } else {
+                b = new RectF(ox + m.x * sc, oz - (m.z + m.d) * sc, ox + (m.x + m.w) * sc, oz - m.z * sc);
+                float minS = 12 * u;
+                if (b.width() < minS) b.inset((b.width() - minS) / 2, 0);
+                if (b.height() < minS) b.inset(0, (b.height() - minS) / 2);
+                fill.setColor(Color.argb((int) (90 * br * fade), 245, 200, 74));
+                r.set(b.left - 7 * u, b.top - 7 * u, b.right + 7 * u, b.bottom + 7 * u);
+                c.drawRoundRect(r, 9 * u, 9 * u, fill);
+                fill.setColor(Color.argb((int) (240 * fade), 245, 200, 74));
+                c.drawRoundRect(b, 5 * u, 5 * u, fill);
+            }
+            if (!m.label.isEmpty()) {
+                String lab = "→ " + m.label;
+                float tw = measure(lab, 24 * u);
+                float lx = Math.max(v.left + 6 * u, Math.min(v.right - tw - 6 * u, b.centerX() - tw / 2));
+                float ly = b.top - 14 * u < v.top + 26 * u ? b.bottom + 30 * u : b.top - 14 * u;
+                RectF lr = new RectF(lx - 8 * u, ly - 24 * u, lx + tw + 8 * u, ly + 8 * u);
+                // above the exit, else below it, else nudged down past what is in the way
+                if (hits(lr, placed)) { ly = b.bottom + 30 * u; lr.offsetTo(lr.left, ly - 24 * u); }
+                for (int tries = 0; tries < 6 && hits(lr, placed); tries++) { ly += 34 * u; lr.offsetTo(lr.left, ly - 24 * u); }
+                if (hits(lr, placed) && RectF.intersects(lr, banner)) { lx = Math.min(v.right - tw - 6 * u, banner.right + 14 * u); lr.offsetTo(lx - 8 * u, lr.top); }
+                placed.add(new RectF(lr));
+                fill.setColor(0xB0101830);
+                r.set(lx - 8 * u, ly - 24 * u, lx + tw + 8 * u, ly + 8 * u);
+                c.drawRoundRect(r, 8 * u, 8 * u, fill);
+                label(c, lab, lx, ly, 24 * u, 0xFFFFE6A0, Paint.Align.LEFT);
+            }
+        }
+        // items and save points: marks only, no names (as the FF9 port, the user's choice)
+        for (AreaMap.Mark m : area.marks) {
+            if (m.kind < 5 || m.kind > 7) continue;
+            float X = ox + m.x * sc, Y = oz - m.z * sc;
+            boolean taken = off.contains(m.index);
+            if (m.kind == 7) drawSaveIcon(c, X, Y, u, T, fade);
+            else drawItemIcon(c, X, Y, u, m.kind == 6 ? 0 : m.sub, taken ? 0.35f * fade : fade);
+        }
+        // the player: facing cone, pulsing ring, arrow
+        if (pSeen) {
+            float X = ox + pX * sc, Y = oz - pZ * sc;
+            double a = Math.toRadians(pDeg);
+            float fx = (float) Math.sin(a), fz = (float) Math.cos(a);       // 0 = up on the map, clockwise
+            float cone = 90 * u;
+            mapPath.reset();
+            mapPath.moveTo(X, Y);
+            for (int j = -8; j <= 8; j++) {
+                double aa = a + Math.toRadians(j * 4.0);
+                mapPath.lineTo(X + (float) Math.sin(aa) * cone, Y - (float) Math.cos(aa) * cone);
+            }
+            mapPath.close();
+            fill.setShader(new android.graphics.RadialGradient(X, Y, cone, 0x70F5C84A, 0x00F5C84A, Shader.TileMode.CLAMP));
+            c.drawPath(mapPath, fill);
+            fill.setShader(null);
+            float ph = (T * 0.9f) % 1f;
+            stroke.setStrokeWidth(3 * u);
+            stroke.setColor(Color.argb((int) (255 * (1 - ph)), 245, 200, 74));
+            c.drawCircle(X, Y, (13 + 30 * ph) * u, stroke);
+            fill.setColor(Color.WHITE);
+            c.drawCircle(X, Y, 12 * u, fill);
+            fill.setColor(0xFFE02828);
+            c.drawCircle(X, Y, 8.5f * u, fill);
+            mapPath.reset();
+            mapPath.moveTo(X + fx * 24 * u, Y - fz * 24 * u);
+            mapPath.lineTo(X - fz * 8 * u + fx * 11 * u, Y - fx * 8 * u - fz * 11 * u);
+            mapPath.lineTo(X + fz * 8 * u + fx * 11 * u, Y + fx * 8 * u - fz * 11 * u);
+            mapPath.close();
+            fill.setColor(Color.WHITE);
+            c.drawPath(mapPath, fill);
+        }
+        c.restore();
+
+        // the area's name: big on entry, then it settles in the corner
+        if (!nm.isEmpty()) {
+            float age = (android.os.SystemClock.uptimeMillis() - area.loadedAt) / 1000f;
+            float big = age < 2.2f ? 1 : Math.max(0, 1 - (age - 2.2f) / 0.5f);
+            float slide = Math.min(1, age / 0.35f);
+            float sz = (26 + 16 * big) * u;
+            float tw = measure(nm, sz);
+            float bx = v.left + 6 * u, by = v.top + 4 * u - (1 - slide) * 30 * u;
+            fill.setColor(Color.argb((int) (210 * slide), 10, 16, 40));
+            r.set(bx, by, bx + tw + 28 * u, by + sz + 22 * u);
+            c.drawRoundRect(r, 12 * u, 12 * u, fill);
+            stroke.setStrokeWidth(2 * u);
+            stroke.setColor(Color.argb((int) (160 * slide), 245, 200, 74));
+            c.drawRoundRect(r, 12 * u, 12 * u, stroke);
+            label(c, nm, bx + 14 * u, by + sz + 6 * u, sz, Color.argb((int) (255 * slide), 255, 255, 255), Paint.Align.LEFT);
+        }
+        // the key
+        float ly = in.bottom - 12 * u, lx = in.left + 8 * u;
+        fill.setColor(0xFFE02828);
+        c.drawCircle(lx + 9 * u, ly - 9 * u, 8 * u, fill);
+        label(c, "You", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        lx += 24 * u + measure("You", 22 * u) + 22 * u;
+        fill.setColor(0xFFF5C84A);
+        r.set(lx, ly - 15 * u, lx + 18 * u, ly - 3 * u);
+        c.drawRoundRect(r, 3 * u, 3 * u, fill);
+        label(c, "Exit", lx + 26 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        lx += 26 * u + measure("Exit", 22 * u) + 22 * u;
+        drawItemIcon(c, lx + 9 * u, ly - 9 * u, u * 0.8f, 0, 1);
+        label(c, "Item", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        lx += 24 * u + measure("Item", 22 * u) + 22 * u;
+        drawItemIcon(c, lx + 9 * u, ly - 9 * u, u * 0.8f, 1, 1);
+        label(c, "Materia", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        lx += 24 * u + measure("Materia", 22 * u) + 22 * u;
+        drawSaveIcon(c, lx + 9 * u, ly - 9 * u, u * 0.8f, T, 1);
+        label(c, "Save", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        postInvalidateOnAnimation();
+    }
+
+    private static boolean hits(RectF r, List<RectF> others) {
+        for (RectF o : others) if (RectF.intersects(r, o)) return true;
+        return false;
+    }
+
+    /** An item on the map: a chest (item), a green orb (materia), a coin (gil). */
+    private void drawItemIcon(Canvas c, float X, float Y, float u, int sub, float alpha) {
+        int al = (int) (255 * alpha);
+        fill.setShader(null);
+        if (sub == 1) {
+            fill.setColor(Color.argb(al, 10, 30, 14));
+            c.drawCircle(X, Y, 11 * u, fill);
+            fill.setShader(new android.graphics.RadialGradient(X - 3 * u, Y - 3 * u, 11 * u,
+                    Color.argb(al, 200, 255, 190), Color.argb(al, 40, 170, 70), Shader.TileMode.CLAMP));
+            c.drawCircle(X, Y, 9 * u, fill);
+            fill.setShader(null);
+        } else if (sub == 2) {
+            fill.setColor(Color.argb(al, 60, 40, 0));
+            c.drawCircle(X, Y, 11 * u, fill);
+            fill.setColor(Color.argb(al, 245, 200, 74));
+            c.drawCircle(X, Y, 9 * u, fill);
+            label(c, "G", X, Y + 6 * u, 16 * u, Color.argb(al, 90, 60, 0), Paint.Align.CENTER);
+        } else {
+            r.set(X - 11 * u, Y - 9 * u, X + 11 * u, Y + 9 * u);
+            fill.setColor(Color.argb(al, 40, 20, 6));
+            c.drawRoundRect(r, 4 * u, 4 * u, fill);
+            r.inset(2 * u, 2 * u);
+            fill.setColor(Color.argb(al, 190, 120, 50));
+            c.drawRoundRect(r, 3 * u, 3 * u, fill);
+            fill.setColor(Color.argb(al, 245, 200, 74));
+            c.drawRect(X - 9 * u, Y - 2 * u, X + 9 * u, Y + 1 * u, fill);
+            c.drawRect(X - 2 * u, Y - 3 * u, X + 2 * u, Y + 3 * u, fill);
+        }
+    }
+
+    /** A save point: a turning crystal in the save point's colours. */
+    private void drawSaveIcon(Canvas c, float X, float Y, float u, float T, float alpha) {
+        int al = (int) (255 * alpha);
+        float glow = 0.5f + 0.5f * (float) Math.sin(T * 3);
+        fill.setShader(null);
+        fill.setColor(Color.argb((int) (al * (0.25f + 0.25f * glow)), 120, 220, 255));
+        c.drawCircle(X, Y, (16 + 4 * glow) * u, fill);
+        float w = 9 * u * (0.55f + 0.45f * Math.abs((float) Math.cos(T * 1.6))), h = 14 * u;
+        mapPath.reset();
+        mapPath.moveTo(X, Y - h); mapPath.lineTo(X + w, Y); mapPath.lineTo(X, Y + h); mapPath.lineTo(X - w, Y); mapPath.close();
+        fill.setShader(new LinearGradient(X - w, Y - h, X + w, Y + h, new int[] {
+                Color.argb(al, 255, 120, 200), Color.argb(al, 120, 220, 255), Color.argb(al, 160, 255, 160) }, null, Shader.TileMode.CLAMP));
+        c.drawPath(mapPath, fill);
+        fill.setShader(null);
+        stroke.setStrokeWidth(1.5f * u);
+        stroke.setColor(Color.argb(al, 255, 255, 255));
+        c.drawPath(mapPath, stroke);
     }
 
     /** World x / z to the trimmed map drawn in dst. */

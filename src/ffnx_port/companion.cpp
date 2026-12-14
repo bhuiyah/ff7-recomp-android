@@ -295,6 +295,12 @@ void savemap_json(std::string &j, const savemap *sm, bool world) {
 
 }  // namespace
 
+// for the area map (areamap.cpp): what a field's script hands over
+std::string ff7_companion_item_name(unsigned id) { return item_name(id); }
+std::string ff7_companion_materia_name(unsigned id) { return ktext(k_txt_materia, id); }
+extern "C" void ff7_areamap_tick();
+std::string ff7_areamap_live();
+
 extern "C" void ff7_companion_command(int cmd) { g_command = cmd; }
 extern "C" void ff7_companion_battle_tick();                    // companion_render.cpp
 extern "C" void ff7_boosters_frame();                           // boosters.cpp
@@ -402,6 +408,8 @@ std::string build_snapshot() {
     }
     j += "],";
     savemap_json(j, sm, mode == MODE_WORLDMAP);
+    // the area map (areamap.cpp): a new field's map once it has loaded, the player's position
+    if (mode == MODE_FIELD) { ff7_areamap_tick(); j += ff7_areamap_live(); }
     j += "\"enemies\":[";
     if (battle) {
         const battle_ai_context *ctx = ff7_externals.battle_context;

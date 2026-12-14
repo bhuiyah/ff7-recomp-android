@@ -432,6 +432,18 @@ Java_com_ff7recomp_CompanionView_nativeState(JNIEnv *env, jclass) {
     return env->NewStringUTF(buf);
 }
 
+// the area map's geometry (src/ffnx_port/areamap.cpp), fetched when the snapshot's map.rev changes
+extern "C" int ff7_areamap_geometry(char *out, int cap) __attribute__((weak));
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_ff7recomp_CompanionView_nativeMapGeometry(JNIEnv *env, jclass) {
+    static thread_local std::vector<char> buf(1 << 17);
+    int n = ff7_areamap_geometry ? ff7_areamap_geometry(buf.data(), (int)buf.size()) : 0;
+    if (n < 0) { buf.resize((size_t)-n + 1024); n = ff7_areamap_geometry(buf.data(), (int)buf.size()); }
+    if (n <= 0) return env->NewStringUTF("{}");
+    return env->NewStringUTF(buf.data());
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_ff7recomp_CompanionView_nativeCommand(JNIEnv *, jclass, jint cmd) {
     if (ff7_companion_command) ff7_companion_command(cmd);
