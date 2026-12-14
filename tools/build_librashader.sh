@@ -14,7 +14,13 @@ export AR_aarch64_linux_android="$NDKBIN/llvm-ar.exe"
 export CARGO_PROFILE_RELEASE_STRIP=symbols
 # The APK has no libc++_shared.so: link the C++ runtime (glslang, SPIRV-Cross) statically.
 export CXXSTDLIB_aarch64_linux_android=c++_static
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-lc++abi -C link-arg=-Wl,-soname,librashader.so"
+# No build-machine folders in the library: crate sources (panic locations) as cargo/..., the
+# tree as librashader/..., the C++ parts' __FILE__ the same way (FF7_PREFIX_MAP for the rest).
+HOME_W="$(cygpath -w "$HOME")"
+SRC_W="$(cygpath -w "$ROOT/external/librashader")"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-lc++abi -C link-arg=-Wl,-soname,librashader.so --remap-path-prefix=$HOME_W=home --remap-path-prefix=$HOME_W\\.cargo=cargo --remap-path-prefix=$SRC_W=librashader"
+export CFLAGS_aarch64_linux_android="$FF7_PREFIX_MAP -ffile-prefix-map=$(cygpath -m "$HOME")=home"
+export CXXFLAGS_aarch64_linux_android="$CFLAGS_aarch64_linux_android"
 cd "$ROOT/external/librashader"
 cargo build -p librashader-capi --release --target aarch64-linux-android \
   --no-default-features --features runtime-vulkan,runtime-opengl --lib
