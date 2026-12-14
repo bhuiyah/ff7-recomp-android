@@ -306,6 +306,7 @@ public class CompanionView extends View {
         prefs = c.getSharedPreferences("companion", Context.MODE_PRIVATE);
         tab = Math.max(0, Math.min(TABS.length - 1, prefs.getInt("tab", 0)));
         wide = prefs.getBoolean("wide", false);
+        worldClose = prefs.getBoolean("world_close", true);
         final Context app = c.getApplicationContext();
         new Thread(() -> {
             java.io.File game = new java.io.File(Storage.root(app), "game");
@@ -930,6 +931,7 @@ public class CompanionView extends View {
     /** The world map with where the party and its vehicles are (from the savemap when the party
      *  is not on the world map now). */
     private float drawMap(Canvas c, RectF in, float u) {
+        worldBox.setEmpty();
         // in a field (or its menu), the field's own map
         if (area.rev > 0 && "field".equals(lastPlay) && !"world".equals(state.optString("mode"))) {
             drawAreaMap(c, in, u);
@@ -940,19 +942,50 @@ public class CompanionView extends View {
             label(c, "The world map appears after the game files are found", in.centerX(), in.top + 70 * u, 28 * u, DIM, Paint.Align.CENTER);
             return in.top + 100 * u;
         }
-        // the map trimmed of its open-sea border (the land spans 5..95% across, 3..97% down), as
-        // big as the panel allows and centred; the legend sits inside it on the sea, bottom left
-        final float cx0 = 0.05f, cx1 = 0.955f, cz0 = 0.03f, cz1 = 0.975f;
-        float cw = (cx1 - cx0) * WorldMap.WORLD_W, ch = (cz1 - cz0) * WorldMap.WORLD_H;
-        float mw = in.width(), mh = mw * ch / cw;
-        if (mh > in.height()) { mh = in.height(); mw = mh * cw / ch; }
-        RectF dst = new RectF(in.centerX() - mw / 2, in.centerY() - mh / 2, in.centerX() + mw / 2, in.centerY() + mh / 2);
-        android.graphics.Rect src = new android.graphics.Rect(Math.round(cx0 * map.getWidth()), Math.round(cz0 * map.getHeight()),
-                Math.round(cx1 * map.getWidth()), Math.round(cz1 * map.getHeight()));
+        // where the party is: live on the world map, else the savemap's last visit
+        int wx = -1, wz = -1;
+        if (state.has("wx")) { wx = state.optInt("wx"); wz = state.optInt("wz"); }
+        else {
+            JSONArray wl = state.optJSONArray("wlead");
+            if (wl != null) { wx = wl.optInt(0); wz = wl.optInt(1); }
+        }
+        boolean close = worldClose && wx >= 0;
+        float ux0, uz0, ux1, uz1;                      // the world units in view
+        RectF dst;
+        if (close) {
+            // the close-up: about 7 meshes across, the whole panel, easing after the party and
+            // never past the world's edge (FF8Recomp 0.4.23's world map does the same)
+            dst = new RectF(in);
+            if (worldMap != null) map = worldMap;      // the sharper of the two pictures
+            float vw = 7 * 8192f, vh = vw * dst.height() / Math.max(1, dst.width());
+            vh = Math.min(vh, WorldMap.WORLD_H);
+            float tx = Math.max(vw / 2, Math.min(WorldMap.WORLD_W - vw / 2, wx));
+            float tz = Math.max(vh / 2, Math.min(WorldMap.WORLD_H - vh / 2, wz));
+            if (wcX < 0 || Math.hypot(tx - wcX, tz - wcZ) > 4 * 8192) { wcX = tx; wcZ = tz; }
+            else { wcX += (tx - wcX) * 0.25f; wcZ += (tz - wcZ) * 0.25f; }
+            if (Math.abs(tx - wcX) > 8 || Math.abs(tz - wcZ) > 8) postInvalidateDelayed(33);
+            ux0 = wcX - vw / 2; ux1 = wcX + vw / 2; uz0 = wcZ - vh / 2; uz1 = wcZ + vh / 2;
+        } else {
+            // the map trimmed of its open-sea border (the land spans 5..95% across, 3..97% down),
+            // as big as the panel allows and centred; the legend sits inside it on the sea
+            final float cx0 = 0.05f, cx1 = 0.955f, cz0 = 0.03f, cz1 = 0.975f;
+            ux0 = cx0 * WorldMap.WORLD_W; ux1 = cx1 * WorldMap.WORLD_W;
+            uz0 = cz0 * WorldMap.WORLD_H; uz1 = cz1 * WorldMap.WORLD_H;
+            float cw = ux1 - ux0, ch = uz1 - uz0;
+            float mw = in.width(), mh = mw * ch / cw;
+            if (mh > in.height()) { mh = in.height(); mw = mh * cw / ch; }
+            dst = new RectF(in.centerX() - mw / 2, in.centerY() - mh / 2, in.centerX() + mw / 2, in.centerY() + mh / 2);
+            wcX = -1;
+        }
+        float sx = map.getWidth() / (float) WorldMap.WORLD_W, sz = map.getHeight() / (float) WorldMap.WORLD_H;
+        android.graphics.Rect src = new android.graphics.Rect(Math.round(ux0 * sx), Math.round(uz0 * sz),
+                Math.round(ux1 * sx), Math.round(uz1 * sz));
         c.drawBitmap(map, src, dst, mapPaint);
         stroke.setColor(0x80FFFFFF);
         stroke.setStrokeWidth(2 * u);
         c.drawRect(dst, stroke);
+        worldBox.set(dst);
+        final float kx = dst.width() / (ux1 - ux0), kz = dst.height() / (uz1 - uz0);
         List<String> legend = new ArrayList<>();
         JSONArray veh = state.optJSONArray("veh");
         for (int i = 0; veh != null && i < veh.length(); i++) {
@@ -960,7 +993,8 @@ public class CompanionView extends View {
             if (v == null) continue;
             String kind = v.optString(0);
             String e = vehicleEmoji(kind);
-            float px = mapX(dst, v.optInt(1), cx0, cx1), py = mapY(dst, v.optInt(2), cz0, cz1);
+            float px = dst.left + (v.optInt(1) - ux0) * kx, py = dst.top + (v.optInt(2) - uz0) * kz;
+            if (!dst.contains(px, py)) continue;      // off the close-up
             fill.setShader(null);
             fill.setColor(0xB0101830);
             c.drawCircle(px, py, 22 * u, fill);
@@ -969,14 +1003,27 @@ public class CompanionView extends View {
             String n = vehicleName(kind);
             if (!legend.contains(e + " " + n)) legend.add(e + " " + n);
         }
-        int wx = -1, wz = -1;
-        if (state.has("wx")) { wx = state.optInt("wx"); wz = state.optInt("wz"); }
-        else {
-            JSONArray wl = state.optJSONArray("wlead");
-            if (wl != null) { wx = wl.optInt(0); wz = wl.optInt(1); }
-        }
         if (wx >= 0) {
-            float px = mapX(dst, wx, cx0, cx1), py = mapY(dst, wz, cz0, cz1);
+            float px = dst.left + (wx - ux0) * kx, py = dst.top + (wz - uz0) * kz;
+            // the way the party faces: the way it last moved (the world map keeps no facing we read)
+            if (state.has("wx")) {
+                if (wLastX >= 0 && Math.hypot(wx - wLastX, wz - wLastZ) > 300) {
+                    wHead = Math.atan2(wz - wLastZ, wx - wLastX);
+                    wLastX = wx; wLastZ = wz;
+                } else if (wLastX < 0 || Math.hypot(wx - wLastX, wz - wLastZ) > 8 * 8192) { wLastX = wx; wLastZ = wz; }
+            }
+            if (close && !Double.isNaN(wHead)) {
+                float cone = 90 * u;
+                mapPath.reset();
+                mapPath.moveTo(px, py);
+                for (int j = -8; j <= 8; j++) {
+                    double aa = wHead + Math.toRadians(j * 4.0);
+                    mapPath.lineTo(px + (float) Math.cos(aa) * cone, py + (float) Math.sin(aa) * cone);
+                }
+                mapPath.close();
+                fill.setShader(new android.graphics.RadialGradient(px, py, cone, 0x70F5C84A, 0x00F5C84A, Shader.TileMode.CLAMP));
+                c.drawPath(mapPath, fill);
+            }
             float pulse = (float) (0.5 + 0.5 * Math.sin(System.currentTimeMillis() / 180.0));
             fill.setShader(null);
             fill.setColor(0x60FF3030);
@@ -987,6 +1034,16 @@ public class CompanionView extends View {
             c.drawCircle(px, py, 6.5f * u, fill);
             if (state.has("wx")) postInvalidateDelayed(50);   // keep the marker pulsing
             legend.add(0, "● You" + (state.has("wx") ? "" : " (last visit)"));
+        }
+        // what a tap does, top right on the map
+        if (wx >= 0) {
+            String hint = close ? "Tap: whole world" : "Tap: close-up";
+            float hw = measure(hint, 24 * u) + 28 * u;
+            RectF hb = new RectF(dst.right - 10 * u - hw, dst.top + 10 * u, dst.right - 10 * u, dst.top + 50 * u);
+            fill.setShader(null);
+            fill.setColor(0xB0101830);
+            c.drawRoundRect(hb, 12 * u, 12 * u, fill);
+            label(c, hint, hb.centerX(), hb.bottom - 12 * u, 24 * u, LIGHT, Paint.Align.CENTER);
         }
         if (!legend.isEmpty()) {
             float lw = 16 * u;                         // the legend's width, to size its backing
@@ -1017,6 +1074,13 @@ public class CompanionView extends View {
         }
         return in.bottom;
     }
+
+    // ---- the world map's close-up (tap the map for the whole world and back; remembered)
+    private boolean worldClose;
+    private final RectF worldBox = new RectF();
+    private float wcX = -1, wcZ;                      // the close-up's centre, easing after the party
+    private int wLastX = -1, wLastZ;
+    private double wHead = Double.NaN;                // radians, map space (x east, z south)
 
     // ---- the area map (a field's own map: AreaMap, src/ffnx_port/areamap.cpp) ------------------
     private final AreaMap area = new AreaMap();
@@ -1313,15 +1377,6 @@ public class CompanionView extends View {
         stroke.setStrokeWidth(1.5f * u);
         stroke.setColor(Color.argb(al, 255, 255, 255));
         c.drawPath(mapPath, stroke);
-    }
-
-    /** World x / z to the trimmed map drawn in dst. */
-    private static float mapX(RectF dst, int x, float c0, float c1) {
-        return dst.left + dst.width() * ((float) x / WorldMap.WORLD_W - c0) / (c1 - c0);
-    }
-
-    private static float mapY(RectF dst, int z, float c0, float c1) {
-        return dst.top + dst.height() * ((float) z / WorldMap.WORLD_H - c0) / (c1 - c0);
     }
 
     private static String vehicleEmoji(String k) {
@@ -2289,6 +2344,11 @@ public class CompanionView extends View {
                     Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
                     missOpen = !missOpen;
                     scroll[shownView] = 0;
+                } else if (!dragMoved && shownView == V_MAP && !worldBox.isEmpty() && worldBox.contains(x, y)) {
+                    Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                    worldClose = !worldClose;          // the close-up or the whole world
+                    wcX = -1;
+                    prefs.edit().putBoolean("world_close", worldClose).apply();
                 } else if (!dragMoved) {
                     for (int i = 0; i < toggleBoxes.size(); i++) {
                         if (toggleBoxes.get(i).contains(x, y)) {

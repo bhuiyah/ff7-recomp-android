@@ -20,10 +20,10 @@ import java.io.RandomAccessFile;
 final class WorldMap {
     private static final String TAG = "FF7WorldMap";
     static final int WORLD_W = 9 * 4 * 8192, WORLD_H = 7 * 4 * 8192;
-    private static final int PX = 16;                           // pixels per mesh
-    private static final int W = 9 * 4 * PX, H = 7 * 4 * PX;    // 576 x 448
+    private static final int PX = 32;                           // pixels per mesh (sharp in the close-up)
+    private static final int W = 9 * 4 * PX, H = 7 * 4 * PX;    // 1152 x 896
     private static final int BLOCK = 0xB800;
-    private static final int VERSION = 1;                       // bump to redraw cached maps
+    private static final int VERSION = 2;                       // bump to redraw cached maps
 
     private static volatile Bitmap cached;
 

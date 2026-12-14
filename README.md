@@ -69,7 +69,7 @@ and I would rather you know before you install it.
   opens the panels described next and closes them again; drag it to move it.
 - On the AYN Thor's bottom screen: party status, location, enemy HP in battle, a touch deck
   (menu, save/load state, speed, random battles, battle enhancement); it dims during cutscenes.
-  On the world map it shows the map with where the party is, drawn from your own game files.
+  On the world map it shows a close-up that follows the party (with the way it faces); tap the map for the whole world and back. Both are drawn from your own game files.
   In a field it shows the area's own map (the **Auto** and **Map** tabs): the floor, exits named
   after where they lead, items, materia and save points, the other people, and you with the way
   you face and a trail of where you walked. Each map is made on the device from the field the game
