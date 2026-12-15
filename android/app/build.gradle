@@ -8,8 +8,8 @@ android {
         applicationId 'com.ff7recomp'
         minSdk 29
         targetSdk 35
-        versionCode 204
-        versionName '2.0.44'
+        versionCode 205
+        versionName '2.0.45'
         ndk { abiFilters 'arm64-v8a' }
         externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_static', "-DFF7_BUNDLE_GAME=${project.findProperty('bundleGame') ?: 'OFF'}",
                                          "-DFF7_ASAN=${project.findProperty('asan') ?: 'OFF'}" } }
@@ -73,3 +73,24 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2'
     // Catalog mods ship as .7z (and .zip): Commons Compress reads them, XZ provides LZMA/LZMA2.
 }
+
+// The runtime reaches the game only through the build kit, and Gradle does not build the kit:
+// 2.0.44 went out with a kit older than the sources and lost the area map (#137). A release APK
+// with a kit older than anything it is made from stops here.
+tasks.register('checkDeviceKit') {
+    doLast {
+        def root = file("${rootDir}/..")
+        def kit = new File(root, 'build/device-kit/assets/kit.zip')
+        if (!kit.exists()) throw new GradleException('No build kit: run bash tools/build_device_kit.sh first')
+        def newer = []
+        ['src', 'android/kit', 'cmake', 'patches'].each { d ->
+            def dir = new File(root, d)
+            if (dir.isDirectory()) dir.eachFileRecurse(groovy.io.FileType.FILES) { f ->
+                if (!f.name.endsWith('.md') && f.lastModified() > kit.lastModified()) newer << root.toPath().relativize(f.toPath()).toString()
+            }
+        }
+        if (newer) throw new GradleException("The build kit is older than ${newer.size()} source file(s), e.g. " +
+                newer.take(5).join(', ') + ': run bash tools/build_device_kit.sh first')
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'checkDeviceKit' }
