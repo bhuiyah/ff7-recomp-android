@@ -270,11 +270,16 @@ std::chrono::steady_clock::time_point g_built_at;
 // facing calibration (FF7_AREAMAP_DIR=offset_degrees,sign in env.txt while testing)
 float g_dir_offset = (float)M_PI, g_dir_sign = -1;
 
+// Which field data is loaded: hashes only bytes the map is built from and the game never writes.
+// Not the trigger header after its name (+9..+0x37): FFNx's analogue controls keep the walking direction
+// there (control_direction, ff7_set_control_direction) and scripts move the background layers, so
+// hashing them rebuilt the map, and its fade-in, ten times a second while walking (GitHub #139).
 uint32_t signature(const Field &f) {
     uint32_t h = 2166136261u;
     auto mix = [&](const uint8_t *p, size_t k) { for (size_t i = 0; i < k; i++) { h ^= p[i]; h *= 16777619u; } };
     if (f.ok(4)) mix(f.data(4), std::min<size_t>(f.len(4), 256));
-    if (f.ok(7)) mix(f.data(7), std::min<size_t>(f.len(7), 0x38 + 24 * 12));
+    if (f.ok(1)) mix(f.data(1), std::min<size_t>(f.len(1), 18));
+    if (f.ok(7) && f.len(7) >= 0x38 + 24 * 12) { mix(f.data(7), 9); mix(f.data(7) + 0x38, 24 * 12); }   // the field's name, the gateways
     return h;
 }
 

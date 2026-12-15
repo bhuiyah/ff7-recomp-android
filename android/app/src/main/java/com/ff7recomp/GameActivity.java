@@ -659,12 +659,13 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     // for the game to see, and --longpress holds long enough for menus to auto-repeat). Only
     // the shell can send it (DUMP), like TestControl:
     //   am broadcast -a com.ff7recomp.test.PAD --ei buttons 0x2 --ei ms 100
-    private int testButtons;
-    private final Runnable testRelease = () -> { testButtons = 0; sendPad(); };
+    // (and the left stick: --ei lx / --ei ly, -32767..32767, up positive)
+    private int testButtons, testLx, testLy;
+    private final Runnable testRelease = () -> { testButtons = testLx = testLy = 0; sendPad(); };
     private final android.content.BroadcastReceiver testPad = new android.content.BroadcastReceiver() {
         @Override public void onReceive(Context c, android.content.Intent i) {
             ui.removeCallbacks(testRelease);
-            testButtons = i.getIntExtra("buttons", 0);
+            testButtons = i.getIntExtra("buttons", 0); testLx = i.getIntExtra("lx", 0); testLy = i.getIntExtra("ly", 0);
             sendPad();
             ui.postDelayed(testRelease, Math.max(16, Math.min(10000, i.getIntExtra("ms", 100))));
         }
@@ -704,7 +705,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         // the on-screen sticks (#62 right, #95 left) when the real ones are centred
         boolean real = padRx != 0 || padRy != 0, realL = padLx != 0 || padLy != 0;
         nativePad(buttons, Math.max(pad[1], touchLt), Math.max(pad[2], touchRt),
-                  realL ? padLx : touchLx, realL ? padLy : touchLy, real ? padRx : touchRx, real ? padRy : touchRy);
+                  realL ? padLx : testLx != 0 ? testLx : touchLx, realL ? padLy : testLy != 0 ? testLy : touchLy, real ? padRx : touchRx, real ? padRy : touchRy);
         // Select+Start held for a second: leave the game (GitHub #42)
         boolean combo = (held & 0x0030) == 0x0030;
         if (combo != quitHeld) {

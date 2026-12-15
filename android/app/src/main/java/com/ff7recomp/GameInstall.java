@@ -658,16 +658,38 @@ final class GameInstall {
 
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
 
-    private static String tomlValue(String v) {
-        String t = v.trim();
+    /** A mod's FFNxConfig value as TOML. Mods write lists bare (dds,png) or with each item quoted
+     *  ("dds", "png", Shinra Archaeology Cut; GitHub #138): both become an array. One bad line
+     *  makes FFNx drop the whole file, so a lone or unbalanced quote is escaped as text. */
+    static String tomlValue(String v) {
+        String t = v.trim().replaceAll("\\s*[\\r\\n]+\\s*", " ");
         if (NUMBER.matcher(t).matches() || t.equalsIgnoreCase("true") || t.equalsIgnoreCase("false")) return t.toLowerCase(Locale.ROOT);
-        if (t.startsWith("[") || t.startsWith("\"")) return t;
-        if (t.contains(",")) {                                   // a list from <key><item/>...</key>
+        if (t.startsWith("[") || QUOTED.matcher(t).matches()) return t;
+        java.util.List<String> items = splitList(t);
+        if (items.size() > 1) {
             StringBuilder b = new StringBuilder("[");
-            for (String s : t.split(",")) b.append(b.length() > 1 ? ", " : "").append(tomlValue(s));
+            for (String s : items) b.append(b.length() > 1 ? ", " : "").append(tomlValue(s));
             return b.append("]").toString();
         }
         return "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    /** One whole TOML string: no bare quote inside. */
+    private static final Pattern QUOTED = Pattern.compile("\"(?:[^\"\\\\]|\\\\.)*\"");
+
+    /** Split at the commas outside quotes; empty items (a trailing comma) are dropped. */
+    private static java.util.List<String> splitList(String t) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        boolean quoted = false;
+        int from = 0;
+        for (int i = 0; i <= t.length(); i++) {
+            char ch = i < t.length() ? t.charAt(i) : ',';
+            if (ch == '"' && i < t.length()) quoted = !quoted;
+            if (i < t.length() && (ch != ',' || quoted)) continue;
+            if (!t.substring(from, i).trim().isEmpty()) out.add(t.substring(from, i).trim());
+            from = i + 1;
+        }
+        return out;
     }
 
     /** Replace `key = ...` (uncommented, at line start) or append it. */
