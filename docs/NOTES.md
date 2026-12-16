@@ -1494,3 +1494,21 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Thor, a save edited to start in each field: hideway1 (Wutai's painted chest: the dot goes when it is opened), elminn_2 (the
   Kalm inn's cupboard), blin64 (the lockers, 3 finds and 8 dots), blin68_1 and mtnvl2 (items taken earlier are gone),
   nmkin_1 (the chest becomes an outline once opened). FF7_AREAMAP_DUMP=1 logs every mark with its bits and lines.
+
+## 2026-12-16: 2.0.50 -- the DS view, an option for the second screen
+- Settings > Screen > Second screen style ("ds_view", off by default; the panels are unchanged). DsView.java draws 414 x 360 dots,
+  3 pixels a dot on the Thor; CompanionView hands it the state, the touches and the commands. Only on a second screen of its own.
+- DsArt.java: the pieces from menu_us.lgp. btl_win_b_h's palettes: 4 magic orb, 10 summon, 8 command, 3 support, 2 independent, 1 grey
+  (ring, hand). Letters: usfont_a/b_h (24-dot cells), usfont_h (12). A mod's font takes the big letters; the small ones stay the game's.
+- WorldGround.java: wm0.map painted with world_us.lgp's textures (0.9 s on the Thor, kept in files/worldground-1.png). A triangle's
+  last word is its texture (9 bits); the names are 282 pointers in the exe, the first to "pond.tim"; u,v count from the texture's
+  smallest u,v in the whole map; 22 numbers without a name are the animated sea, rivers, marsh, quicksand.
+- The floor plan: the walkmesh at 3 x 3 a dot, grown and shrunk by 4, holes under 120,000 square units filled unless an exit stands in them.
+- The feed: "wc" the menu windows' live colours (0x91EFC8, four of b,g,r,a: upper left, lower left, upper right, lower right; the
+  savemap's +0x48 is zero until the first save), "ws"/"as" weapon and armor slots (kernel sections 6 and 7), a materia's slot, kind and
+  spells, "help" the game's help line (kernel2 text 0 commands, 1 attacks, 2 items, 6 materia).
+- The targeting mode 0xDC3C90 was misread: 4 is "a whole side", 1 and 2 only say which side may be aimed at (Cure with All 5, Braver 2,
+  Attack 0). Braver lit every enemy and Cure with All the enemy too (BattleHud); the D-pad's target moves were off for Braver.
+- The slot reels and a W-command's second pick have no touch page: the game's own windows now stay on the top screen for them.
+  Not seen on the device: no save with the reels.
+- A state saved in battle must be tried on a build from this checkout: one from a worktree with an older FFNx tree drew black.

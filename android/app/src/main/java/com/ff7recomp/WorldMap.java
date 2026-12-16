@@ -22,7 +22,7 @@ final class WorldMap {
     static final int WORLD_W = 9 * 4 * 8192, WORLD_H = 7 * 4 * 8192;
     private static final int PX = 32;                           // pixels per mesh (sharp in the close-up)
     private static final int W = 9 * 4 * PX, H = 7 * 4 * PX;    // 1152 x 896
-    private static final int BLOCK = 0xB800;
+    static final int BLOCK = 0xB800;
     private static final int VERSION = 2;                       // bump to redraw cached maps
 
     private static volatile Bitmap cached;
@@ -153,7 +153,7 @@ final class WorldMap {
     }
 
     /** FF7's LZS (Okumura LZSS, N 4096, F 18, threshold 2), as src/mods/lzs.c. */
-    private static byte[] lzs(byte[] in, int start, int n) {
+    static byte[] lzs(byte[] in, int start, int n) {
         final int N = 4096, F = 18;
         byte[] ring = new byte[N];
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(4096);
@@ -181,9 +181,9 @@ final class WorldMap {
         return out.toByteArray();
     }
 
-    private static int le32(byte[] b, int o) {
+    static int le32(byte[] b, int o) {
         return (b[o] & 0xFF) | (b[o + 1] & 0xFF) << 8 | (b[o + 2] & 0xFF) << 16 | (b[o + 3] & 0xFF) << 24;
     }
-    private static int le16(byte[] b, int o) { return (b[o] & 0xFF) | (b[o + 1] & 0xFF) << 8; }
-    private static int s16(byte[] b, int o) { return (short) le16(b, o); }
+    static int le16(byte[] b, int o) { return (b[o] & 0xFF) | (b[o + 1] & 0xFF) << 8; }
+    static int s16(byte[] b, int o) { return (short) le16(b, o); }
 }

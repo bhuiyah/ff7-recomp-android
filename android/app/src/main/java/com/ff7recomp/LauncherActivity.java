@@ -2126,6 +2126,26 @@ public class LauncherActivity extends Activity {
         deckBox.setChecked(prefs.getBoolean("bottom_buttons", true));
         deckBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("bottom_buttons", on).apply());
         col.addView(deckBox);
+        col.addView(text("Second screen style", 16, TEXT));
+        RadioGroup styleGroup = new RadioGroup(this);
+        final String[] styleNames = { "Panels", "DS view" };
+        final String[] styleNotes = { "everything at once: tabs, the party, the touch buttons",
+                                      "one big thing at a time, drawn with the game's own menu art; the rest is behind More" };
+        for (int k = 0; k < 2; k++) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(View.generateViewId());
+            android.text.SpannableString label = new android.text.SpannableString(styleNames[k] + "   " + styleNotes[k]);
+            label.setSpan(new android.text.style.ForegroundColorSpan(DIM), styleNames[k].length(), label.length(), 0);
+            label.setSpan(new android.text.style.RelativeSizeSpan(0.85f), styleNames[k].length(), label.length(), 0);
+            rb.setText(label);
+            rb.setTextColor(TEXT);
+            rb.setTextSize(16);
+            final boolean dsStyle = k == 1;
+            rb.setOnClickListener(x -> prefs.edit().putBoolean("ds_view", dsStyle).apply());
+            styleGroup.addView(rb);
+            if (prefs.getBoolean("ds_view", false) == dsStyle) rb.setChecked(true);
+        }
+        col.addView(styleGroup);
         CheckBox artBox = new CheckBox(this);   // #79
         artBox.setText("Game pictures on the panels\nPortraits and the world map as the game itself shows them, with your mods' versions "
                 + "(menu avatars, a labelled map...). Off: the original portraits and the panels' own map");
@@ -3756,6 +3776,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("panel_dim", prefs.getBoolean("panel_dim", true))   // #141
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
+                    .putExtra("ds_view", prefs.getBoolean("ds_view", false))
                     .putExtra("battle_menu_full", prefs.getBoolean("battle_menu_full", false))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))

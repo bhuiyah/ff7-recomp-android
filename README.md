@@ -76,6 +76,9 @@ and I would rather you know before you install it.
   has just loaded, and turned so that up on the map is into the screen.
   **Settings** → **Screen** → **Use the second screen** off leaves the bottom screen to other apps
   (a guide, a browser).
+- **DS view** (Settings > Screen > Second screen style): the second screen drawn as FF7's own menu, one big thing at a time.
+  A floor plan with its exits named, the world in its own ground textures, the battle menu, materia slots; the rest is behind More.
+  Everything is drawn on your device from your own game files.
 - In battle the bottom screen is a touch battle menu: whose turn it is, Attack (or Limit), the
   other commands, Defend, Back, Change row and **More** (the panels and touch deck). The HP moves
   to the top screen, drawn over the battle: the enemies' names and HP bars at the top left, the

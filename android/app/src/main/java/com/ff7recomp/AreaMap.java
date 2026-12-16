@@ -30,6 +30,7 @@ final class AreaMap {
     String id = "", name = "";
     final Path floor = new Path(), walls = new Path();
     final List<Mark> marks = new ArrayList<>();
+    final List<float[]> polys = new ArrayList<>();     // the floor's polygons (x, z pairs), for DsView
     final RectF bounds = new RectF();
     long loadedAt;
 
@@ -44,6 +45,7 @@ final class AreaMap {
         floor.reset();
         walls.reset();
         marks.clear();
+        polys.clear();
         float x0 = Float.MAX_VALUE, z0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, z1 = -Float.MAX_VALUE;
         JSONArray s = g.optJSONArray("s");
         for (int i = 0; s != null && i < s.length(); i++) {
@@ -53,7 +55,11 @@ final class AreaMap {
             String label = e.opt(e.length() - 1) instanceof String ? e.optString(e.length() - 1) : "";
             int nv = e.length() - 2 - (label.isEmpty() ? 0 : 1);
             if (kind == 0 && nv >= 6) {
+                float[] poly = new float[nv / 2 * 2];
+                polys.add(poly);
                 for (int j = 0; j + 1 < nv; j += 2) {
+                    poly[j] = e.optInt(2 + j);
+                    poly[j + 1] = e.optInt(3 + j);
                     float x = e.optInt(2 + j), z = e.optInt(3 + j);
                     if (j == 0) floor.moveTo(x, z); else floor.lineTo(x, z);
                     x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);

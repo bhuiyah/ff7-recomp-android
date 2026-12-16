@@ -203,10 +203,10 @@ final class GameFont {
         return o;
     }
 
-    private static boolean used(int v) { return (v >>> 24) >= 0x40; }
+    static boolean used(int v) { return (v >>> 24) >= 0x40; }
 
     /** A glyph's body: opaque and light (a shadow is dark). */
-    private static boolean body(int v) {
+    static boolean body(int v) {
         return (v >>> 24) >= 0x80 && ((v >> 16) & 0xFF) + ((v >> 8) & 0xFF) + (v & 0xFF) > 3 * 0x60;
     }
 
@@ -263,7 +263,7 @@ final class GameFont {
     }
 
     /** The FF7 text code for ch, or -1 when the font has no glyph for it. */
-    private static int code(char ch) {
+    static int code(char ch) {
         if (ch >= 0x20 && ch <= 0x7E) return ch - 0x20;
         if (ch == 0xA0) return 0;
         if (ch >= 0xE000 && ch <= 0xE000 + MAX_CODE) return ch - 0xE000;   // a code with no letter of its own (#129)
@@ -271,6 +271,13 @@ final class GameFont {
         if (ch == 0 || i < 0) return -1;
         int c = 0x60 + i;
         return c <= MAX_CODE ? c : -1;
+    }
+
+    /** The whole font image, 512 x 256 (DsArt draws its letters dot by dot). */
+    int[] pixels() {
+        int[] px = new int[512 * 256];
+        atlas.getPixels(px, 0, 512, 0, 0, 512, 256);
+        return px;
     }
 
     /** Hi-res pixels to screen pixels: a capital as tall as a sans-serif one at this size. */

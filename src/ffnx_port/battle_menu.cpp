@@ -22,7 +22,8 @@
 //   0x9AC354  320 battle items of 6 bytes: id (u16), count, target flags, restrictions
 //                  (bit 1: not usable in battle), -
 //   targets:  0xDC3C9C u8 the actor the hand is on (0-2 party, 4-9 enemies), 0xDC3C90 u8 the
-//             targeting mode (0 one, 1 the whole party, 2 all enemies; | 4 everyone), 0xDC3C60 u16
+//             targeting mode (4: the whole side, else one; 1 only the party, 2 only the enemies: Cure with
+//             All reads 5, Braver 2, Attack 0), 0xDC3C60 u16
 //             the actors that can be chosen, 0xDC3C84 u16 the action's target flags (8: L1 / R1
 //             switch between one and all, 0x6E6B0E; 4: starts on all, 0x40: everyone)
 #include <algorithm>
@@ -60,12 +61,12 @@ std::string ff7_text(const char *s, size_t n) { return ff7text::to_utf8(s, n); }
 
 // kernel2 text: 8 command names, 9 attack names (spells, summons 0x38+, E.Skill 0x48+,
 // Limits 0x80+), 10.. item, weapon, armor, accessory names
-std::string ktext(int sec, unsigned i) {
+std::string ktext(int sec, unsigned i, int max = 40) {
     if ((uint32_t)sec >= kernel2_section_counter || !kernel2_sections[sec]) return "";
     const char *s = kernel2_sections[sec];
     const uint16_t *off = (const uint16_t *)s;
     if (i >= off[0] / 2u) return "";
-    return ff7_text(s + off[i], 40);
+    return ff7_text(s + off[i], max);
 }
 
 std::string item_name(unsigned id) {
@@ -185,6 +186,13 @@ std::string ff7_bm_json() {
     }
     snprintf(b, sizeof b, ",\"xmax\":%d", xmax);
     j += b;
+    // the game's help line for what the cursor is on (kernel2 text 0 commands, 1 attacks, 2 items)
+    std::string help;
+    if (st == 1 && cc.col < 4 && cc.row < 4) {
+        const uint8_t id = rd<uint8_t>(rec + 0x4C + 6 * (cc.col * 4 + cc.row));
+        if (id != 0xFF) help = ktext(0, id, 90);
+    } else if (st == 2) help = ktext(0, 0x12, 90);
+    else if (st == 3) help = ktext(0, 0x13, 90);
     uint32_t block;
     if (list_block(st, &block)) {
         const Cursor lc = cursor(slot, block);
@@ -230,7 +238,15 @@ std::string ff7_bm_json() {
             }
         }
         j += "]}";
+        const unsigned at = (lc.top + lc.row) * (lc.cols ? lc.cols : 1) + lc.col;
+        if (st == 5 && at < 320) { const uint16_t id = rd<uint16_t>(k_items + 6 * at); if (id < 128) help = ktext(2, id, 90); }
+        else if (st == 0x18 && at < 8) { const uint8_t l = rd<uint8_t>(rec + 0xAC + at); if (l != 0x7F && l != 0xFF) help = ktext(1, 0x80u + l, 90); }
+        else if (at < (st == 6 ? 56u : st == 7 ? 16u : 24u)) {
+            const uint8_t idx = rd<uint8_t>(rec + (st == 6 ? 0x108 : st == 7 ? 0x2C8 : 0x348) + 8 * at);
+            if (idx != 0xFF) help = ktext(1, (st == 6 ? 0u : st == 7 ? 0x38u : 0x48u) + idx, 90);
+        }
     }
+    if (!help.empty()) { j += ",\"help\":"; esc_append(j, help); }
     if (st == 0) {
         snprintf(b, sizeof b, ",\"tgt\":{\"cur\":%u,\"mode\":%u,\"mask\":%u,\"flags\":%u}", rd<uint8_t>(k_tgt_actor), rd<uint8_t>(k_tgt_mode),
                  rd<uint16_t>(k_tgt_mask), rd<uint16_t>(k_tgt_flags));
@@ -309,7 +325,7 @@ extern "C" void ff7_bm_tick() {
     case G_ALL: {
         // the action's L1 / R1 switch (target flag 8) to all, then OK
         if (st != 0 || !(rd<uint16_t>(k_tgt_flags) & 8)) { s.goal = G_NONE; return; }
-        if (!(rd<uint8_t>(k_tgt_mode) & 3)) { if (++s.toggles > 6) { s.goal = G_NONE; return; } press(PAD_R1, false); return; }
+        if (!(rd<uint8_t>(k_tgt_mode) & 4)) { if (++s.toggles > 6) { s.goal = G_NONE; return; } press(PAD_R1, false); return; }
         press(PAD_OK, true);
         return;
     }
@@ -322,7 +338,7 @@ extern "C" void ff7_bm_tick() {
         // (Down, Up, Right, Left), for up to ~60 presses (about 11 s).
         if (st != 0) { s.goal = G_NONE; return; }
         // aimed at all (an All-linked spell starts that way): back to one first
-        if ((rd<uint8_t>(k_tgt_mode) & 3) && (rd<uint16_t>(k_tgt_flags) & 8)) {
+        if ((rd<uint8_t>(k_tgt_mode) & 4) && (rd<uint16_t>(k_tgt_flags) & 8)) {
             if (++s.toggles > 6) { s.goal = G_NONE; return; }
             press(PAD_R1, false);
             return;
@@ -468,7 +484,7 @@ extern "C" unsigned short ff7_bm_filter_pad(unsigned short in) {
         st = rd<int16_t>(k_state);
         slot = rd<uint8_t>(k_slot);
         uint32_t block;
-        const bool target = st == 0 && !(rd<uint8_t>(k_tgt_mode) & 3);   // one target (not all)
+        const bool target = st == 0 && !(rd<uint8_t>(k_tgt_mode) & 4);   // one target (not all)
         active = slot < 3 && (target || list_block(st, &block));
         if (active && target && !(dirs & (PAD_UP | PAD_DOWN))) active = false;   // Left / Right: the game's
     }

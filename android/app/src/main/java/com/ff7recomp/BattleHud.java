@@ -75,6 +75,10 @@ final class BattleHud extends View {
     @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); handler.post(poll); }
     @Override protected void onDetachedFromWindow() { handler.removeCallbacks(poll); super.onDetachedFromWindow(); }
 
+    /** Whether the targeting mode takes in that whole side: 4 says a whole side, 1 (party) or 2 (enemies) which;
+     *  without the 4 they only say where the one target may be (Braver reads 2). */
+    static boolean reaches(int mode, boolean foes) { return (mode & 4) != 0 && ((mode & 3) == 0 || (mode & (foes ? 2 : 1)) != 0); }
+
     /** Each enemy's name as the HUD and the target list show it: "Grunt A", "Grunt B" for twins. */
     static Map<Integer, String> enemyLabels(JSONArray en) {
         Map<Integer, String> out = new HashMap<>();
@@ -105,8 +109,8 @@ final class BattleHud extends View {
         JSONObject bm = state.optJSONObject("bm");
         JSONObject tgt = bm != null && bm.optInt("st", -1) == 0 ? bm.optJSONObject("tgt") : null;
         int hand = tgt != null ? tgt.optInt("cur", -1) : -1;          // 0-2 party, 4-9 enemies
-        int mode = tgt != null ? tgt.optInt("mode") : 0;               // 1 the whole party, 2 all enemies, | 4 everyone
-        boolean allFoes = (mode & 2) != 0 || (mode & 4) != 0, allParty = (mode & 1) != 0 || (mode & 4) != 0;
+        int mode = tgt != null ? tgt.optInt("mode") : 0;               // see reaches()
+        boolean allFoes = reaches(mode, true), allParty = reaches(mode, false);
 
         // the enemies, top left: a name and an HP bar each (two columns past three)
         JSONArray en = state.optJSONArray("enemies");

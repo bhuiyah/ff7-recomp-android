@@ -50,7 +50,7 @@ public class CompanionView extends View {
     /** The area map's geometry (src/ffnx_port/areamap.cpp), read when the snapshot's map.rev changes. */
     private static native String nativeMapGeometry();
 
-    private static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6;   // companion.cpp / boosters.cpp
+    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6;   // companion.cpp / boosters.cpp
     private static final int PAD_Y = 0x8000;   // Triangle: the game's main menu
 
     // FF7's menu colours
@@ -282,7 +282,13 @@ public class CompanionView extends View {
                 modFontAsked = true;
                 new Thread(() -> {
                     GameFont f = GameFont.fromMods(new java.io.File(Storage.root(getContext().getApplicationContext()), "game"));
-                    if (f != null) { gameFont = f; postInvalidate(); }
+                    if (f != null) {
+                        gameFont = f;
+                        modFont = f;
+                        DsView d = ds;
+                        if (d != null) d.letters(f);
+                        postInvalidate();
+                    }
                 }, "mod-font").start();
             }
             updateDim(state.optInt("cine") == 1);
@@ -427,7 +433,7 @@ public class CompanionView extends View {
     protected void onDraw(Canvas c) {
         drawPanels(c);
         if (bmShown) {
-            if (battleMenuHideTop && isShown()) nativeBattleMenuShown();
+            if (battleMenuHideTop && !topOnly && isShown()) nativeBattleMenuShown();
             postInvalidateDelayed(33);    // the hand's bob, the Limit flash (30 fps is plenty)
         }
         // the cinematic dim, over the panels and the game's battle windows below
@@ -446,6 +452,7 @@ public class CompanionView extends View {
         final float W = getWidth(), H = getHeight(), u = u(), pad = 14 * u;
         fill.setShader(null);
         bmShown = false;
+        topOnly = false;
         if (state.optInt("ready") != 1) {
             fill.setColor(Color.BLACK);
             c.drawRect(0, 0, W, H, fill);      // blank until a game is under way (companion.cpp)
@@ -463,6 +470,22 @@ public class CompanionView extends View {
         float deckH = deck ? (nar ? 212 * u : 110 * u) : 0, deckT = deck ? H - pad - deckH : H;
 
         JSONArray layout = state.optJSONArray("layout");
+        dsNow = ds != null && ds.ready() && onHide == null && !nar && (layout == null || layout.length() == 0);
+        if (dsNow) {
+            regions = null;
+            for (RectF b : new RectF[] { bookBox, hideBox, stripBox, panelBox }) b.setEmpty();
+            for (RectF tb : tabBoxes) tb.setEmpty();
+            for (Button b : buttons) b.box.setEmpty();
+            Missables.Stretch ms = missablesOn && !battle ? Missables.at(state.optInt("gm", -1)) : null;
+            if (ms != missShown) {           // a stretch seen for the first time: say where its list is
+                noteStretch(ms);
+                if (missOpen) { missOpen = false; flash = "Can be missed here: see More"; flashUntil = System.currentTimeMillis() + 4000; }
+            }
+            ds.draw(c, getWidth(), getHeight(), state);
+            bmShown = ds.battleShown;
+            if (bmShown && battleMenuHideTop) bmDrawnAt = android.os.SystemClock.uptimeMillis();
+            return;
+        }
         if (!battle) bmMore = bmFull;   // each battle starts as Settings > Display chose
         JSONObject bmCompact = battle && battleMenuOn && !bmMore && onHide == null && (layout == null || layout.length() == 0)
                 ? state.optJSONObject("bm") : null;
@@ -1081,7 +1104,7 @@ public class CompanionView extends View {
     }
 
     // ---- the world map's close-up (tap the map for the whole world and back; remembered)
-    private boolean worldClose;
+    boolean worldClose;
     private final RectF worldBox = new RectF();
     private float wcX = -1, wcZ;                      // the close-up's centre, easing after the party
     private int wLastX = -1, wLastZ;
@@ -1089,7 +1112,7 @@ public class CompanionView extends View {
 
     // ---- the area map (a field's own map: AreaMap, src/ffnx_port/areamap.cpp) ------------------
     private final AreaMap area = new AreaMap();
-    private String lastPlay = "";                     // field or world: what the menu was opened from
+    String lastPlay = "";                     // field or world: what the menu was opened from
     private int framedRev;
     private final RectF frame = new RectF();          // the map units in view, eased toward the area's
     private float pX, pZ, pDeg;                       // the player, eased
@@ -1435,7 +1458,7 @@ public class CompanionView extends View {
         }
     }
 
-    private static String vehicleName(String k) {
+    static String vehicleName(String k) {
         switch (k) {
         case "highwind": return "Highwind";
         case "buggy": return "Buggy";
@@ -1668,6 +1691,37 @@ public class CompanionView extends View {
         }
     }
 
+    // ---- the DS view (DsView), Settings > Screen > Second screen style -------------------------
+    // Drawn in the panels' place on a second screen of its own; the panels stay for the narrow
+    // column beside the game, the ones that open over it, and the game's windows drawn here.
+    private DsView ds;
+    private boolean dsNow;
+    private volatile GameFont modFont;
+    void setDsView(boolean on) {
+        if (!on) { ds = null; return; }
+        final DsView d = ds = new DsView(this);
+        final Context app = getContext().getApplicationContext();
+        new Thread(() -> {
+            d.load(app, new java.io.File(Storage.root(app), "game"));
+            d.letters(modFont);
+        }, "ds-view").start();
+    }
+    AreaMap areaMap() { return area; }
+    android.graphics.Bitmap flatWorld() { return worldMap; }
+    boolean battleMenuOn() { return battleMenuOn; }
+    boolean hasGuide() { return guide != null; }
+    String note() { return flash != null && System.currentTimeMillis() < flashUntil ? flash : null; }
+    Missables.Stretch missables() { return missablesOn ? Missables.at(state.optInt("gm", -1)) : null; }
+    void tapFeel() { Haptics.tap(this, android.view.HapticFeedbackConstants.VIRTUAL_KEY); }
+    void guideTap() {
+        refreshGuide();                  // installed or removed meanwhile
+        if (guide != null) openGuide();
+        else GuideInstaller.start(getContext(), getDisplay() != null ? getDisplay().getDisplayId() : -1);
+    }
+    void command(int cmd) { for (Button b : buttons) if (b.cmd == cmd && b.pad == 0) runButton(b); }
+    void menuTap() { for (Button b : buttons) if (b.pad == PAD_Y) runButton(b); }
+    void worldToggle() { worldClose = !worldClose; prefs.edit().putBoolean("world_close", worldClose).apply(); }
+
     // ---- the touch battle menu (battle_menu.cpp "bm") -----------------------------------------
     // In battle the Auto tab is the game's battle menu drawn for touch: the enemies across the
     // top (tap one for what Sense would tell), whose turn it is with the party's portraits and
@@ -1675,10 +1729,10 @@ public class CompanionView extends View {
     // presses OK (native code, one D-pad step at a time); the game's cursor, moved by either,
     // is drawn as the gold outline and the hand.
 
-    private static native void nativeBattleMenu(int kind, int a, int b);
+    static native void nativeBattleMenu(int kind, int a, int b);
     private static native void nativeBattleMenuShown();
-    private static native void nativeBattleMenuLayout(int per);   // the D-pad follows this list's layout
-    private static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6, BM_ALL = 7,
+    static native void nativeBattleMenuLayout(int per);   // the D-pad follows this list's layout
+    static final int BM_CMD = 1, BM_CHANGE = 2, BM_DEFEND = 3, BM_LIST = 4, BM_TARGET = 5, BM_BACK = 6, BM_ALL = 7,
             BM_ENEMY = 100, BM_ENEMY_BACK = 101, BM_GUIDE = 102, BM_MORE = 103;
     private static final String[] ELEMENTS = { "Fire", "Ice", "Lightning", "Earth", "Poison", "Gravity", "Water", "Wind",
                                                "Holy", "Restorative", "Cut", "Hit", "Punch", "Shoot", "Shout", "Hidden" };
@@ -1706,6 +1760,7 @@ public class CompanionView extends View {
     private final List<Hit> bmHits = new ArrayList<>();
     private final RectF bmArea = new RectF(), bmListBox = new RectF();
     private boolean bmShown;                 // drawn this frame
+    private boolean topOnly;                 // ... but this window has no touch page: the game's own stay on the top screen
     private int bmEnemy = -1;                // the enemy whose details are open (its slot), or -1
     private float bmScroll, bmScrollMax;     // the open list's scroll (pixels)
     private int bmScrollFor = -99;           // the window it belongs to
@@ -1824,7 +1879,7 @@ public class CompanionView extends View {
     }
 
     /** What an element mask does to an enemy: "Absorbs", "Immune", "Weak ×2", "Half", or null. */
-    private static String elementEffect(JSONObject e, int mask) {
+    static String elementEffect(JSONObject e, int mask) {
         if (e == null || mask == 0) return null;
         List<String> el = elementNames(mask);
         if (el.isEmpty()) return null;
@@ -1983,7 +2038,9 @@ public class CompanionView extends View {
         case 1: case 2: case 3: drawCommands(c, body, u, bm, st); break;
         case 0: drawTargets(c, body, u, bm); break;
         case 4: case 5: case 6: case 7: case 0x18: drawBmList(c, body, u, bm, st); break;
-        default:
+        default:                         // the reels, a W-command's second pick: the game's own windows have to show
+            topOnly = true;
+            bmDrawnAt = 0;
             backRow(c, body, u, "Choose on the top screen");
             break;
         }
@@ -2166,7 +2223,7 @@ public class CompanionView extends View {
         if ((flags & 8) != 0) {
             boolean enemies = (mode & 3) != 0 ? (mode & 2) != 0 : cur >= 4;   // the side the hand is on
             RectF b = new RectF(body.left, top, body.right, top + 72 * u);
-            bmButton(c, b, enemies ? 0xFF7A2838 : 0xFF1F5A45, false, enemies ? "All enemies" : "All allies", 32 * u, u, (mode & 3) != 0);
+            bmButton(c, b, enemies ? 0xFF7A2838 : 0xFF1F5A45, false, enemies ? "All enemies" : "All allies", 32 * u, u, (mode & 4) != 0);
             bmHits.add(new Hit(b, BM_ALL, 0, 0));
             top = b.bottom + gap + 6 * u;
         }
@@ -2324,6 +2381,7 @@ public class CompanionView extends View {
             invalidate();
             return true;
         }
+        if (dsNow) return ds.touch(e);
         if (battleMenuTouch(e)) return true;
         switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
@@ -2448,7 +2506,11 @@ public class CompanionView extends View {
     }
 
     private void fire(Button b) {
-        Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        tapFeel();
+        runButton(b);
+    }
+
+    private void runButton(Button b) {
         if (battleNow && b.pad == PAD_Y) { nativeBattleBack(); return; }
         if (b.pad != 0) {
             // held long enough for the game to see it (it reads the pad once per frame)
