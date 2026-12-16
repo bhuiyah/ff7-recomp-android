@@ -19,6 +19,8 @@ final class Missables {
         final int from, to;
         final String heading;
         final String[] things;
+        String[] names = {};             // the things' names alone, for one line (DsView); none: the list only
+        Stretch names(String... n) { names = n; return this; }
         Stretch(int from, int to, String heading, String... things) {
             this.from = from; this.to = to; this.heading = heading; this.things = things;
         }
@@ -28,35 +30,46 @@ final class Missables {
         new Stretch(260, 332, "Before you leave the Shinra Building:",
                 "Elemental materia, 62nd floor (after the password puzzle)",
                 "Coupons A, B and C on the 63rd floor: trade them in on the same floor",
-                "Enemy Skill materia, in the lab upstairs"),
+                "Enemy Skill materia, in the lab upstairs")
+                .names("Elemental materia", "Enemy Skill materia", "Coupons A, B, C"),
         new Stretch(403, 409, "Before you leave Junon:",
-                "The prizes for the parade and for the send-off drill (one try each)"),
+                "The prizes for the parade and for the send-off drill (one try each)")
+                .names("Parade and send-off prizes"),
         new Stretch(409, 422, "Before you leave the ship:",
-                "Ifrit materia: pick it up on the deck right after the fight there"),
+                "Ifrit materia: pick it up on the deck right after the fight there")
+                .names("Ifrit materia"),
         new Stretch(463, 469, "Before the race at the Gold Saucer:",
-                "Ramuh materia, in the jockeys' waiting room at Chocobo Square"),
+                "Ramuh materia, in the jockeys' waiting room at Chocobo Square")
+                .names("Ramuh materia"),
         new Stretch(502, 523, "Before you leave Cosmo Canyon:",
-                "Added Effect materia, in the cave below the canyon"),
+                "Added Effect materia, in the cave below the canyon")
+                .names("Added Effect materia"),
         new Stretch(604, 630, "Before you leave the Temple of the Ancients:",
                 "Morph materia, Luck Plus and the Princess Guard inside the temple",
-                "Bahamut materia, guarded deep inside"),
+                "Bahamut materia, guarded deep inside")
+                .names("Bahamut materia", "Morph materia", "Luck Plus", "Princess Guard"),
         new Stretch(677, 770, "On your way north:",
                 "In the crater ahead: MP Turbo and Neo Bahamut materia and the Poison Ring",
-                "The Earth Mallet, dropped by an enemy in the crater"),
+                "The Earth Mallet, dropped by an enemy in the crater")
+                .names("MP Turbo", "Neo Bahamut", "Poison Ring", "Earth Mallet"),
         new Stretch(1102, 1118, "Before you leave Mideel:",
                 "Ultima materia, from the event at North Corel",
                 "The Huge Materia at North Corel and at Fort Condor",
-                "Curse Ring: an errand in Mideel"),
+                "Curse Ring: an errand in Mideel")
+                .names("Ultima materia", "Huge Materia", "Curse Ring"),
         new Stretch(1250, 1299, "Before you leave Junon:",
                 "In the underwater reactor: Battle Trumpet, Scimitar and Leviathan Scales",
-                "The Huge Materia aboard the submarine"),
+                "The Huge Materia aboard the submarine")
+                .names("Huge Materia", "Battle Trumpet", "Scimitar", "Leviathan Scales"),
         new Stretch(1308, 1318, "Before you leave the rocket:",
-                "The Huge Materia aboard the rocket"),
+                "The Huge Materia aboard the rocket")
+                .names("Huge Materia"),
         new Stretch(1598, 1610, "Before you leave Midgar:",
                 "In the Shinra Building: HP Shout, Grow Lance, a Mind Source and a Speed Source",
                 "Along the way: Aegis Armlet, Starlight Phone and Max Ray",
                 "Missing Score, on the stairs (with Barret in the party)",
-                "The last Turtle's Paradise flyer"),
+                "The last Turtle's Paradise flyer")
+                .names("Aegis Armlet", "Starlight Phone", "Max Ray", "HP Shout", "Grow Lance", "Mind Source", "Speed Source", "Missing Score", "Turtle's Paradise flyer"),
         new Stretch(1620, 1997, "Before the bottom of the Northern Crater:",
                 "Anything else in the world you still want to do or find"),
     };

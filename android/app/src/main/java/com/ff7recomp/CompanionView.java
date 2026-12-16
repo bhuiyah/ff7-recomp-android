@@ -477,11 +477,6 @@ public class CompanionView extends View {
             for (RectF b : new RectF[] { bookBox, hideBox, stripBox, panelBox }) b.setEmpty();
             for (RectF tb : tabBoxes) tb.setEmpty();
             for (Button b : buttons) b.box.setEmpty();
-            Missables.Stretch ms = missablesOn && !battle ? Missables.at(state.optInt("gm", -1)) : null;
-            if (ms != missShown) {           // a stretch seen for the first time: say where its list is
-                noteStretch(ms);
-                if (missOpen) { missOpen = false; flash = "Can be missed here: see More"; flashUntil = System.currentTimeMillis() + 4000; }
-            }
             ds.draw(c, getWidth(), getHeight(), state);
             bmShown = ds.battleShown;
             if (bmShown && battleMenuHideTop) bmDrawnAt = android.os.SystemClock.uptimeMillis();

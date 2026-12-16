@@ -2163,7 +2163,7 @@ public class LauncherActivity extends Activity {
         dimBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("panel_dim", on).apply());
         col.addView(dimBox);
         CheckBox missBox = new CheckBox(this);   // 2.0, FF9Recomp parity
-        missBox.setText("Missable warnings\nThe Auto panel lists what can only be found in the stretch of the story you're in, "
+        missBox.setText("Missable warnings\nThe second screen lists what can only be found in the stretch of the story you're in, "
                 + "before it's gone for good. Spoiler-free: only places you've reached, never why");
         missBox.setTextColor(TEXT);
         missBox.setTextSize(16);

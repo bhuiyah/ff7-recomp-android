@@ -359,7 +359,8 @@ final class DsView {
     private void walking() {
         AreaMap a = v.areaMap();
         boolean menu = "menu".equals(s.optString("mode"));   // the game's menu has the party above: not twice
-        int h = menu ? H : 282;
+        boolean miss = missing();
+        int h = (menu ? H : 282) - (miss ? LINE_H : 0);
         window(0, 0, W, h, false);
         String name = place(a.name);
         if (a.rev > 0) {
@@ -382,7 +383,38 @@ final class DsView {
             text(10, 43, t, YELLOW);
         }
         corner(34);
+        if (miss) missLine(h);
         if (!menu) strip(-1);
+    }
+
+    private static final int LINE_H = 32;
+    private static final long LINE_MS = 4000;
+    private Missables.Stretch lineOf;
+    private final List<String> line = new ArrayList<>();     // what the line says, one after the other
+    private long lineFrom;
+
+    private boolean missing() { Missables.Stretch m = v.missables(); return m != null && m.names.length > 0; }
+
+    /** What can only be had in this stretch of the story: one line, as the menu's help line, with the names,
+     *  a few at a time. Touch it for where they are. Not there when there is nothing to miss. */
+    private void missLine(int y) {
+        Missables.Stretch m = v.missables();
+        if (m != lineOf) {
+            lineOf = m;
+            line.clear();
+            String l = "";                                  // as many names as fit, then the next ones
+            for (String t : m.names) {
+                if (!l.isEmpty() && wide(l + ", " + t) > W - 66) { line.add(l); l = ""; }
+                l = l.isEmpty() ? t : l + ", " + t;
+            }
+            line.add(l);
+            lineFrom = SystemClock.uptimeMillis();
+        }
+        window(0, y, W, LINE_H, false);
+        write(art.small, 10, y + 7, "Can be", GOLD, false);
+        write(art.small, 10, y + 18, "missed", GOLD, false);
+        fit(54, y + 9, line.get((int) ((SystemClock.uptimeMillis() - lineFrom) / LINE_MS % line.size())), W - 62, WHITE);
+        hit(0, y, W, LINE_H, K_PAGE, MISSABLE, 0);
     }
 
     private Plan plan(AreaMap a, int h, String name, boolean below) {
@@ -552,13 +584,14 @@ final class DsView {
     }
 
     private float px, pz;
-    private int pRev, pDeg;
+    private int pRev, pDeg, goneRev;
+    private final Set<Integer> gone = new HashSet<>();
 
     private void map(AreaMap a, Plan q) {
         for (int i = 0; i < q.m.length; i++) if (q.m[i] != 0) p[i] = 0xFF000000 | (q.m[i] == 1 ? FLOOR : EDGE);
         JSONObject live = s.optJSONObject("map");
         boolean now = live != null && live.optInt("rev") == a.rev;
-        Set<Integer> gone = new HashSet<>();
+        if (now || goneRev != a.rev) { gone.clear(); goneRev = a.rev; }   // the game's menu is open: as it was
         for (String k : new String[] { "off", "open" }) {       // taken, or not there yet; a chest already opened
             JSONArray o = now ? live.optJSONArray(k) : null;
             for (int i = 0; o != null && i < o.length(); i++) gone.add(o.optInt(i));
@@ -670,9 +703,11 @@ final class DsView {
             return;
         }
         corner(34);
-        if (x >= 0) { String t = close ? "Whole world" : "Close-up"; button(0, 326, wide(t) + 20, 34, t, K_WORLD, 0); }
+        int low = H - (missing() ? LINE_H : 0);
+        if (missing()) missLine(low);
+        if (x >= 0) { String t = close ? "Whole world" : "Close-up"; button(0, low - 34, wide(t) + 20, 34, t, K_WORLD, 0); }
         String t = place("");
-        if (!t.isEmpty() && !t.equals("World map")) { int w = Math.min(260, wide(t) + 20); window(W - w, 326, w, 34, false); fit(W - w + 10, 337, t, w - 16, WHITE); }
+        if (!t.isEmpty() && !t.equals("World map")) { int w = Math.min(260, wide(t) + 20); window(W - w, low - 34, w, 34, false); fit(W - w + 10, low - 23, t, w - 16, WHITE); }
     }
 
     // ---- pages --------------------------------------------------------------------------------
