@@ -255,7 +255,12 @@ public class CompanionView extends View {
     private long seenSince;
     private android.animation.ValueAnimator dimAnim;
 
+    /** Settings > Screen > Dim the panels in cutscenes (#141, as in FF9Recomp); off: always lit. */
+    private boolean dimScenes = true;
+    void setDimScenes(boolean on) { dimScenes = on; }
+
     private void updateDim(boolean cine) {
+        if (!dimScenes) return;
         long now = android.os.SystemClock.uptimeMillis();
         if (cine != seenCine) { seenCine = cine; seenSince = now; }
         if (cine == dimTarget || now - seenSince < (cine ? DIM_HOLD_IN : DIM_HOLD_OUT)) return;

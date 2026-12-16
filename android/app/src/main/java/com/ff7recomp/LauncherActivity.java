@@ -2134,6 +2134,14 @@ public class LauncherActivity extends Activity {
         artBox.setChecked(prefs.getBoolean("game_art", false));
         artBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("game_art", on).apply());
         col.addView(artBox);
+        CheckBox dimBox = new CheckBox(this);   // #141, FF9Recomp parity
+        dimBox.setText("Dim the panels in cutscenes\nThe panels darken while a movie or a scene plays and you have no control, "
+                + "and brighten when you have it again. Off: they stay lit");
+        dimBox.setTextColor(TEXT);
+        dimBox.setTextSize(16);
+        dimBox.setChecked(prefs.getBoolean("panel_dim", true));
+        dimBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("panel_dim", on).apply());
+        col.addView(dimBox);
         CheckBox missBox = new CheckBox(this);   // 2.0, FF9Recomp parity
         missBox.setText("Missable warnings\nThe Auto panel lists what can only be found in the stretch of the story you're in, "
                 + "before it's gone for good. Spoiler-free: only places you've reached, never why");
@@ -3745,6 +3753,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("bottom_buttons", prefs.getBoolean("bottom_buttons", true))
                     .putExtra("game_art", prefs.getBoolean("game_art", false))
                     .putExtra("missables", prefs.getBoolean("missables", true))
+                    .putExtra("panel_dim", prefs.getBoolean("panel_dim", true))   // #141
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
                     .putExtra("battle_menu_full", prefs.getBoolean("battle_menu_full", false))
