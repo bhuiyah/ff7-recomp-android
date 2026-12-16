@@ -95,7 +95,7 @@ public class CompanionView extends View {
      *  them, the enabled mods' versions where they have one. Loaded once a game is under way (the
      *  mods are loaded then); until then, and where nothing is found, the panels' own. */
     private boolean gameArt, artAsked;
-    private volatile android.graphics.Bitmap gameMap;
+    private volatile android.graphics.Bitmap gameMap, gameGround;
     private volatile android.graphics.Bitmap[] gameFaces;
     void setGameArt(boolean on) { gameArt = on; }
 
@@ -178,6 +178,7 @@ public class CompanionView extends View {
                 android.graphics.Bitmap[] faces = new android.graphics.Bitmap[Portraits.FILES.length];
                 for (int i = 0; i < faces.length; i++) faces[i] = Portraits.face(modArt("menu/" + Portraits.FILES[i]));
                 gameFaces = faces;
+                if (map != null && map.getWidth() < 36 * 20) { postInvalidate(); gameGround = WorldGround.get(app.getFilesDir(), game); }
             } catch (Throwable t) {
                 android.util.Log.w("FF7Companion", "game pictures: " + t);
             }
@@ -984,7 +985,10 @@ public class CompanionView extends View {
             // the close-up: about 7 meshes across, the whole panel, easing after the party and
             // never past the world's edge (FF8Recomp 0.4.23's world map does the same)
             dst = new RectF(in);
-            if (worldMap != null) map = worldMap;      // the sharper of the two pictures
+            // the game's picture here too when a mod's is sharp enough; its own is 216 pixels wide
+            // (42 in this view), so the game's ground seen from above stands in (GitHub #143)
+            if (gameMap == null) { if (worldMap != null) map = worldMap; }
+            else if (gameMap.getWidth() < 36 * 20) map = gameGround != null ? gameGround : worldMap != null ? worldMap : gameMap;
             float vw = 7 * 8192f, vh = vw * dst.height() / Math.max(1, dst.width());
             vh = Math.min(vh, WorldMap.WORLD_H);
             float tx = Math.max(vw / 2, Math.min(WorldMap.WORLD_W - vw / 2, wx));

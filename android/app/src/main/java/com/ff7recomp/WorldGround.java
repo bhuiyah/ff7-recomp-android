@@ -35,7 +35,7 @@ final class WorldGround {
         "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "fall1", "des01", "edes01", "sh_s1", "swp1" };
 
     /** The picture, or null when the files lack something. Call off the UI thread. */
-    static Bitmap get(File filesDir, File game) {
+    static synchronized Bitmap get(File filesDir, File game) {
         File png = new File(filesDir, "worldground-" + VERSION + ".png");
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.RGB_565;

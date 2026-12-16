@@ -1512,3 +1512,16 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - The slot reels and a W-command's second pick have no touch page: the game's own windows now stay on the top screen for them.
   Not seen on the device: no save with the reels.
 - A state saved in battle must be tried on a build from this checkout: one from a worktree with an older FFNx tree drew black.
+
+## 2026-12-16: 2.0.53 -- enemies above 65535 HP (#142), one picture for both world map views (#143), Neo Bahamut's ground (#144)
+- #142: the shown HP (0x9A8B14 + 0x44 i, +0x38) has 16 bits: 88000 read 22464 (Emerald and Ruby Weapon too). shown_hp() in
+  rumble.cpp takes the value with those bits nearest above the battle context's HP (damage waiting for its number), or up to
+  9999 below it (a heal). Since 2.0.29, when the panels began to follow the shown HP.
+- #143: with Game pictures on, the close-up used the panels' own drawing. Now the same picture when it is 720 or more pixels
+  wide (a mod's); the game's own is 216, 42 in the close-up, so WorldGround (the game's ground textures) stands in there.
+- #144: FFNx 1e9814d1 (the battle swirl, in 1.25.0 and later) clamps every copy of the screen (bIsFBTexture) at its edges.
+  Neo Bahamut copies the floor ("[Neo] begin scan ground", 0x48E3F6) and repeats it over the rising rock: clamped, streaks.
+  Clamped only in MODE_SWIRL now (an ffnx_edit_android.py edit). Worth reporting upstream.
+- Thor: the summon before (OpenGL ES and Vulkan) and after (OpenGL ES) from one save state; the swirl unchanged; a scene.bin
+  with every enemy at 88000 HP (88000, 83454, 81207 as hits land); the map with and without a mod's picture.
+- Seen, not touched: the middle of Neo Bahamut's rock is missing for about a second as the camera draws back (geometry).
