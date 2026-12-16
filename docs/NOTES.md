@@ -1479,3 +1479,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   battle. 2.0.47: 88 / 1, the gauges never move. 2.0.48: 0 / 0, the gauges fill and the turns come.
 - A state saved in such a frozen battle stays frozen (it holds the bit).
 - Settings > Screen > Dim the panels in cutscenes (panel_dim, on by default; FF9Recomp's name and wording).
+
+## 2026-12-16: 2.0.49 -- hidden finds on the area map, taken items leave it (FF9Recomp 1.0.49 parity)
+- What has no model was missing from the map: an entity with a LINE and a script the player presses OK at (script 1, or
+  one that tests the button: IFKEY*). areamap.cpp walks those scripts, and one REQ deep, for STITM / SMTRA / GOLDu: kind 10.
+  Up to 3 things, each with a flag (more is a shop or a game: coloin1, games_1). A message of the line's own: kind 11 (a
+  pale dot), unless the script tests the Game Moment without a button (elminn_2's "you're late!" is a scene's trigger).
+- Taken is a savemap bit: the BITON (or OR with one bit) nearest the give in the same script, permanent banks only (1/2,
+  3/4, B/C, D/E, F/7 = +0xBA4 + 0x100 each). 274 of 295 entities with a model that give something have one; the rest stay
+  shown as before.
+- Live: "off" (taken, or every line of it switched off: LINON, lines at 0xCC1F70, 0x18 each, switch +0x0C, entity -> line
+  0xCBF600, count 0xCC088C) and "open" (taken with the model still visible: an opened chest, drawn as an outline).
+- The item's name in the JSON comes from the item table and is not drawn.
+- Thor, a save edited to start in each field: hideway1 (Wutai's painted chest: the dot goes when it is opened), elminn_2 (the
+  Kalm inn's cupboard), blin64 (the lockers, 3 finds and 8 dots), blin68_1 and mtnvl2 (items taken earlier are gone),
+  nmkin_1 (the chest becomes an outline once opened). FF7_AREAMAP_DUMP=1 logs every mark with its bits and lines.

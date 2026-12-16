@@ -1178,10 +1178,13 @@ public class CompanionView extends View {
             }
         }
 
-        // what is hidden now (an item already taken)
+        // what is not there now (taken, or not to be had yet), and the chests already opened
         java.util.HashSet<Integer> off = new java.util.HashSet<>();
         JSONArray offs = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("off") : null;
         for (int i = 0; offs != null && i < offs.length(); i++) off.add(offs.optInt(i));
+        java.util.HashSet<Integer> open = new java.util.HashSet<>();
+        JSONArray opens = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("open") : null;
+        for (int i = 0; opens != null && i < opens.length(); i++) open.add(opens.optInt(i));
 
         // the other characters
         JSONArray ac = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("a") : null;
@@ -1250,13 +1253,24 @@ public class CompanionView extends View {
                 label(c, lab, lx, ly, 24 * u, 0xFFFFE6A0, Paint.Align.LEFT);
             }
         }
-        // items and save points: marks only, no names (as the FF9 port, the user's choice)
+        // things to look at (small pale dots), items, hidden finds (a glowing gold dot) and save
+        // points: marks only, no names (as the FF9 port, the user's choice)
+        boolean finds = false;
         for (AreaMap.Mark m : area.marks) {
-            if (m.kind < 5 || m.kind > 7) continue;
+            if (m.kind != 11 || off.contains(m.index)) continue;
             float X = ox + m.x * sc, Y = oz - m.z * sc;
-            boolean taken = off.contains(m.index);
+            fill.setColor(Color.argb((int) (255 * fade), 26, 32, 56));
+            c.drawCircle(X, Y, 6.5f * u, fill);
+            fill.setColor(Color.argb((int) (230 * fade), 232, 238, 255));
+            c.drawCircle(X, Y, 4.5f * u, fill);
+        }
+        for (AreaMap.Mark m : area.marks) {
+            if ((m.kind < 5 || m.kind > 7) && m.kind != 10 || off.contains(m.index)) continue;
+            float X = ox + m.x * sc, Y = oz - m.z * sc;
             if (m.kind == 7) drawSaveIcon(c, X, Y, u, T, fade);
-            else drawItemIcon(c, X, Y, u, m.kind == 6 ? 0 : m.sub, taken ? 0.35f * fade : fade);
+            else if (m.kind == 10) { drawFindIcon(c, X, Y, u, T + m.index, fade); finds = true; }
+            else if (open.contains(m.index)) drawOpenedIcon(c, X, Y, u, fade);
+            else drawItemIcon(c, X, Y, u, m.kind == 6 ? 0 : m.sub, fade);
         }
         // the player: facing cone, pulsing ring, arrow
         if (pSeen) {
@@ -1327,12 +1341,37 @@ public class CompanionView extends View {
         lx += 24 * u + measure("Materia", 22 * u) + 22 * u;
         drawSaveIcon(c, lx + 9 * u, ly - 9 * u, u * 0.8f, T, 1);
         label(c, "Save", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        lx += 24 * u + measure("Save", 22 * u) + 22 * u;
+        if (finds && lx + 24 * u + measure("Hidden", 22 * u) < in.right) {
+            drawFindIcon(c, lx + 9 * u, ly - 9 * u, u * 0.8f, T, 1);
+            label(c, "Hidden", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
+        }
         postInvalidateOnAnimation();
     }
 
     private static boolean hits(RectF r, List<RectF> others) {
         for (RectF o : others) if (RectF.intersects(r, o)) return true;
         return false;
+    }
+
+    /** Something hidden to pick up: a gold dot with a slow glow. */
+    private void drawFindIcon(Canvas c, float X, float Y, float u, float T, float alpha) {
+        float ph = 0.5f + 0.5f * (float) Math.sin(T * 3);
+        fill.setColor(Color.argb((int) ((40 + 50 * ph) * alpha), 245, 200, 74));
+        c.drawCircle(X, Y, (11 + 6 * ph) * u, fill);
+        fill.setColor(Color.argb((int) (255 * alpha), 32, 24, 16));
+        c.drawCircle(X, Y, 9 * u, fill);
+        fill.setColor(Color.argb((int) (255 * alpha), 245, 200, 74));
+        c.drawCircle(X, Y, 7 * u, fill);
+    }
+
+    /** A chest (or whatever held the item) already emptied: its outline. */
+    private void drawOpenedIcon(Canvas c, float X, float Y, float u, float alpha) {
+        stroke.setStrokeWidth(2.5f * u);
+        stroke.setColor(Color.argb((int) (150 * alpha), 200, 154, 96));
+        r.set(X - 13 * u, Y - 10 * u, X + 13 * u, Y + 10 * u);
+        c.drawRoundRect(r, 4 * u, 4 * u, stroke);
+        c.drawLine(X - 13 * u, Y - 3 * u, X + 13 * u, Y - 3 * u, stroke);
     }
 
     /** An item on the map: a chest (item), a green orb (materia), a coin (gil). */

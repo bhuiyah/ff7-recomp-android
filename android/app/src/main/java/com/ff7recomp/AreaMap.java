@@ -15,7 +15,7 @@ import java.util.List;
  * from the field the game has loaded; the same JSON as the FF8 / FF9 ports):
  * {"rev":N,"id":"md1stin","name":"Platform","s":[[kind,sub,v...,"label"],...]}, kinds 0 floor
  * polygon, 4 exit box (x,z,w,d), 5 item (sub 0 item, 1 materia, 2 gil), 6 chest, 7 save point,
- * 8 exit line (x1,z1,x2,z2), 9 wall (x1,z1,x2,z2). Exits are labelled with where they lead.
+ * 8 exit line (x1,z1,x2,z2), 9 wall (x1,z1,x2,z2), 10 hidden find, 11 something to look at. Exits are labelled with where they lead.
  * Map units: x right, z up. Read once per revision; CompanionView draws it every frame.
  */
 final class AreaMap {
