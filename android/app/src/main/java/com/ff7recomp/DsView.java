@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The second screen's "DS view" (Settings > Screen), an option beside CompanionView's panels: one
+ * The second screen's "DS view" (Settings > Screen), the default since 2.0.51, CompanionView's panels the other choice: one
  * big thing a screen, drawn as FF7's own menu draws, from the player's own files (DsArt). 414 x 360
  * dots, every dot the same size (3 x 3 pixels on the AYN Thor's 1240 x 1080).
  *
@@ -315,8 +315,8 @@ final class DsView {
             dot(x + 25 + i, y + 18 + j, i * i + j * j > 10 ? 0x103018 : GuideInstaller.busy ? 0xE0B020 : 0x40C060);
     }
 
-    /** Where each face starts, so that both eyes are in the strip's window. */
-    private static final int[] FACE_X = { 4, 4, 4, 4, 0, 4, 4, 6, 4 };
+    /** Where each portrait is cut for the strip (68 of 84 x 96), so that the whole face is in it, centred. */
+    private static final int[] FACE_X = { 15, 3, 8, 8, 0, 8, 4, 8, 3 }, FACE_Y = { 28, 16, 20, 22, 20, 20, 11, 20, 18 };
 
     /** The party along the bottom, as the game's battle keeps it. */
     private void strip(int sel) {
@@ -331,7 +331,7 @@ final class DsView {
             double f = (double) now / Math.max(1, m.optInt("mhp"));
             DsArt.Sprite q = id >= 0 && id < art.face.length ? art.face[id] : null;
             float k = (on ? 1 : 0.5f) * (now == 0 ? 0.45f : 1);
-            if (q != null) for (int j = 0; j < 68; j++) for (int n = 0; n < 68; n++) dot(x + 4 + n, 288 + j, times(q.px[(j + 14) * q.w + n + FACE_X[id]], k));
+            if (q != null) for (int j = 0; j < 68; j++) for (int n = 0; n < 68; n++) dot(x + 4 + n, 288 + j, times(q.px[(j + FACE_Y[id]) * q.w + n + FACE_X[id]], k));
             right(x + 133, 297, "HP", on ? TEAL : 0x28787E);
             right(x + 133, 321, String.valueOf(now), on ? hp(f) : 0x9696A0);
             bar(x + 76, 344, 57, f, on ? 0x5AAAFA : 0x325A82);
