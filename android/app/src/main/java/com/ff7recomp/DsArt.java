@@ -95,7 +95,7 @@ final class DsArt {
             for (int i = 0; i < low.length; i++) low[i] = ink(fs[i]);
             a.small = new Letters(12, 256, low);
             // btl_win's sheets: each 16 palettes of 16 colours. Materia: independent, command, support, magic, summon
-            int[] pal = { 2, 8, 3, 4, 10 };
+            int[] pal = { 9, 8, 5, 4, 10 };
             for (int k = 0; k < 5; k++) {
                 Sprite s = sheet(f, "btl_win_b_h.tex", pal[k]);
                 a.orb[k] = s.cut(0, 64, 32, 94, false);

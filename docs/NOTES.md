@@ -1498,7 +1498,7 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 ## 2026-12-16: 2.0.50 -- the DS view, an option for the second screen
 - Settings > Screen > Second screen style ("ds_view", off by default in 2.0.50, on since 2.0.51; the panels are unchanged). DsView.java draws 414 x 360 dots,
   3 pixels a dot on the Thor; CompanionView hands it the state, the touches and the commands. Only on a second screen of its own.
-- DsArt.java: the pieces from menu_us.lgp. btl_win_b_h's palettes: 4 magic orb, 10 summon, 8 command, 3 support, 2 independent, 1 grey
+- DsArt.java: the pieces from menu_us.lgp. btl_win_b_h's palettes: 4 magic orb, 10 summon, 8 command, 5 support, 9 independent, 1 grey
   (ring, hand). Letters: usfont_a/b_h (24-dot cells), usfont_h (12). A mod's font takes the big letters; the small ones stay the game's.
 - WorldGround.java: wm0.map painted with world_us.lgp's textures (0.9 s on the Thor, kept in files/worldground-1.png). A triangle's
   last word is its texture (9 bits); the names are 282 pointers in the exe, the first to "pond.tim"; u,v count from the texture's

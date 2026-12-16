@@ -681,6 +681,8 @@ final class DsView {
 
     private JSONObject partyAt(int i) { JSONArray a = s.optJSONArray("party"); return a == null || i < 0 ? null : a.optJSONObject(i); }
 
+    private static final int SLOT_X = 62, SLOT_W = 43;   // the first slot, and from one to the next
+
     private void materia() {
         JSONObject m = partyAt(member);
         if (m == null) { member = 0; m = partyAt(0); }
@@ -703,26 +705,31 @@ final class DsView {
             JSONArray sl = m.optJSONArray(part == 0 ? "ws" : "as");
             for (int k = 0; k < 8; k++) kinds[part * 8 + k] = sl == null ? 0 : sl.optInt(k);
             for (int k = 0; k < 8; k++) {
-                int i = part * 8 + k, x = 46 + k * 37;
+                int i = part * 8 + k, x = SLOT_X + k * SLOT_W;   // the ring's middle: x + 12, y + 37
                 if (kinds[i] == 0) continue;
-                if (k < 7 && (kinds[i] == 2 || kinds[i] == 6)) for (int n = x + 26; n < x + 43; n++) {
-                    dot(n, y + 38, 0x969AAA); dot(n, y + 39, 0xDCDEE6); dot(n, y + 40, 0xDCDEE6); dot(n, y + 41, 0x787C90);
+                if (k < 7 && (kinds[i] == 2 || kinds[i] == 6)) for (int n = x + 23; n < x + SLOT_W + 1; n++) {
+                    dot(n, y + 35, 0x969AAA); dot(n, y + 36, 0xDCDEE6); dot(n, y + 37, 0xDCDEE6); dot(n, y + 38, 0x787C90);
                 }
                 put(art.ring, x, y + 24, 1);
                 if (at[i] == null) continue;
-                put(art.orb[at[i].optInt("k") % 5], x + 1, y + 25, 1);
-                hit(x - 2, y + 22, 37, 38, K_SLOT, i, 0);
+                put(art.orb[at[i].optInt("k") % 5], x, y + 25, 1);
+                hit(x - 9, y + 20, SLOT_W, 38, K_SLOT, i, 0);
             }
         }
         JSONObject e = slot < 0 ? null : at[slot];
         if (e == null) { centre(W / 2, 200, "No materia", GREY); return; }
-        put(art.handSmall, 46 + slot % 8 * 37 - art.handSmall.w + 6, (slot < 8 ? 6 : 68) + 42, 1);
+        // the chosen one: a gold ring (the hand would cover its neighbour)
+        int hx = SLOT_X + slot % 8 * SLOT_W, hy = (slot < 8 ? 6 : 68) + 37;
+        for (int j = -16; j <= 16; j++) for (int i = -16; i <= 16; i++) {
+            int d = i * i + j * j;
+            if (d >= 169 && d < 225) dot(hx + 12 + i, hy + j, d < 182 || d >= 212 ? 0xB88A28 : 0xFFE27A);
+        }
         int k = e.optInt("k") % 5, lvs = e.optInt("lvs"), lv = e.optInt("lv");
-        put(art.orb[k], 10, 142, 1);
-        fit(46, 152, e.optString("n"), lvs > 1 ? 190 : 350, WHITE);
-        if (lvs > 1) for (int i = 0; i < lvs; i++) put(i < lv ? art.star[k] : art.starOff[k], W - 10 - (lvs - i) * 32, 142, 1);
+        put(art.orb[k], 12, 148, 1);
+        fit(44, 152, e.optString("n"), lvs > 1 ? 190 : 350, WHITE);
+        if (lvs > 1) for (int i = 0; i < lvs; i++) put(i < lv ? art.star[k] : art.starOff[k], W - 6 - (lvs - i) * 30, 147, 1);
         long ap = e.optLong("ap"), nx = e.optLong("nx"), pv = e.optLong("pv");
-        int y = 184;
+        int y = 187;
         if (nx > 0) {
             text(12, y, "To next level", TEAL);
             right(402, y, (nx - ap) + " AP", WHITE);
