@@ -167,7 +167,18 @@ final class GameBuild {
                 work.mkdirs();
             }
             if (!stamp.equals(old)) writeText(new File(work, "stamp"), stamp);
-            if (!new File(work, "lifted").isFile() || gen.isDirectory()) liftAndCompile(exe);
+            if (!new File(work, "lifted").isFile() || gen.isDirectory()) {
+                try {
+                    liftAndCompile(exe);
+                } catch (IOException e) {
+                    // #146: taskset or nice refused after all (they passed their test): without them
+                    if (prefix.isEmpty() || !REFUSED.matcher(String.valueOf(e.getMessage())).find()) throw e;
+                    lw.println(e.getMessage() + ": building without taskset and nice");
+                    plain = true;
+                    pendingRename.clear();
+                    liftAndCompile(exe);
+                }
+            }
             checkPause();
             link(ver);
             deleteTree(oldObj());
@@ -341,6 +352,33 @@ final class GameBuild {
      *  little but heat (their slow compiles also hold up the end of the build). */
     private final List<String> prefix = new ArrayList<>();
     private int coreCount;
+    private boolean plain;       // no prefix: the device refused it during the build (#146)
+    private static final Pattern REFUSED = Pattern.compile("\\b(taskset|nice): ");
+
+    /** Whether a command can be started behind these words (GitHub #146: a Redmi Note 13 Pro's
+     *  build stopped at its first process with "Operation not permitted"; choosing cores is only
+     *  for a cooler build, so a device that refuses it builds without). */
+    private boolean allowed(String... words) {
+        List<String> cmd = new ArrayList<>(Arrays.asList(words));
+        cmd.add("/system/bin/true");
+        Process p = null;
+        try {
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            if (!p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                lw.println("not used, no answer: " + String.join(" ", words));
+                return false;
+            }
+            if (p.exitValue() == 0) return true;
+            lw.println("not used: " + String.join(" ", words) + ": " + new String(readAll(p.getInputStream()), StandardCharsets.UTF_8).trim());
+        } catch (IOException e) {
+            lw.println("not used: " + String.join(" ", words) + ": " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } finally {
+            if (p != null) p.destroy();
+        }
+        return false;
+    }
     private List<File> cpuZones;
     /** °C, the average CPU sensor: fewer at once above HOT, more again below COOL. */
     private static final float HOT = 86f, COOL = 80f;
@@ -367,12 +405,13 @@ final class GameBuild {
             for (int i = 0; i < n; i++) if (!(f[i] == top && atTop == 1)) mask |= 1L << i;
         }
         coreCount = n;
-        if (top > 0 && Long.bitCount(mask) >= 2 && Long.bitCount(mask) < n && new File("/system/bin/taskset").exists()) {
+        if (top > 0 && Long.bitCount(mask) >= 2 && Long.bitCount(mask) < n && !plain && new File("/system/bin/taskset").exists()
+                && allowed("/system/bin/taskset", Long.toHexString(mask))) {
             prefix.add("/system/bin/taskset");
             prefix.add(Long.toHexString(mask));
             coreCount = Long.bitCount(mask);
         }
-        if (new File("/system/bin/nice").exists()) {
+        if (!plain && new File("/system/bin/nice").exists() && allowed("/system/bin/nice", "-n", "10")) {
             prefix.add("/system/bin/nice");
             prefix.add("-n");
             prefix.add("10");

@@ -39,6 +39,7 @@ public class TouchLayoutActivity extends Activity {
         key = TouchControls.layoutKey(this);
         controls.setLayout(TouchControls.savedLayout(prefs, key));
         controls.setHidden(prefs.getString("touch_hidden", ""));
+        controls.setPadStyle(prefs.getInt("touch_dpad", 0));   // #147
         controls.setEditing(true, this::save);
         root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -170,6 +171,27 @@ public class TouchLayoutActivity extends Activity {
         android.widget.HorizontalScrollView gridScroll = new android.widget.HorizontalScrollView(this);
         gridScroll.addView(gridGroup);
         panel.addView(gridScroll);
+        // GitHub #147: the D-pad as a ring, a cross or four buttons (also in Settings)
+        TextView padLabel = new TextView(this);
+        padLabel.setText("D-pad style");
+        padLabel.setTextColor(Color.WHITE);
+        padLabel.setTextSize(15);
+        panel.addView(padLabel);
+        android.widget.RadioGroup padGroup = new android.widget.RadioGroup(this);
+        padGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        for (int pi = 0; pi < TouchControls.PAD_STYLES.length; pi++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(android.view.View.generateViewId());
+            rb.setText(TouchControls.PAD_STYLES[pi]);
+            rb.setTextColor(Color.WHITE);
+            rb.setTextSize(14);
+            rb.setSingleLine(true);
+            final int style = pi;
+            rb.setOnClickListener(v -> { prefs.edit().putInt("touch_dpad", style).apply(); controls.setPadStyle(style); });
+            padGroup.addView(rb);
+            if (pi == prefs.getInt("touch_dpad", 0)) rb.setChecked(true);
+        }
+        panel.addView(padGroup);
         Button shown = new Button(this);
         shown.setText("Buttons shown…");
         shown.setOnClickListener(v -> buttonsShown(this, prefs, () -> controls.setHidden(prefs.getString("touch_hidden", ""))));

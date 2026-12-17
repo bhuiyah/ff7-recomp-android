@@ -76,6 +76,11 @@ final class TouchControls extends View {
     static final int NAMES_BASE = 11;
     private boolean padHidden, stickHidden;
 
+    /** What the D-pad looks like (GitHub #147, "touch_dpad"); it is pressed the same way in each. */
+    static final String[] PAD_STYLES = { "Ring", "Cross", "Four buttons" };
+    private int padStyle;
+    void setPadStyle(int style) { padStyle = style; invalidate(); }
+
     static java.util.Set<String> hiddenSet(String hidden) {
         java.util.Set<String> s = new java.util.LinkedHashSet<>();
         if (hidden != null) for (String n : hidden.split(",")) if (!n.trim().isEmpty()) s.add(n.trim());
@@ -601,11 +606,19 @@ final class TouchControls extends View {
                 c.drawRoundRect(r, unit * 0.2f, unit * 0.2f, fill);
             }
         }
-        // D-pad: a ring with four arrows; the pressed directions light up
+        // D-pad: four arrows on a ring, a cross or a button each; the pressed directions light up
         if (!padHidden) {
-            fill.setColor(0x26FFFFFF);
-            c.drawCircle(padX, padY, padR, fill);
-            c.drawCircle(padX, padY, padR, line);
+            if (padStyle == 1) drawCross(c);
+            else if (padStyle == 2) {
+                drawPadButton(c, 0, -1, UP);
+                drawPadButton(c, 0, 1, DOWN);
+                drawPadButton(c, -1, 0, LEFT);
+                drawPadButton(c, 1, 0, RIGHT);
+            } else {
+                fill.setColor(0x26FFFFFF);
+                c.drawCircle(padX, padY, padR, fill);
+                c.drawCircle(padX, padY, padR, line);
+            }
             drawArrow(c, 0, -1, UP);
             drawArrow(c, 0, 1, DOWN);
             drawArrow(c, -1, 0, LEFT);
@@ -649,8 +662,39 @@ final class TouchControls extends View {
         }
     }
 
+    /** The D-pad as a cross (#147): one outline, a circle in the middle, pressed arms lighter. */
+    private void drawCross(Canvas c) {
+        float arm = padR * 0.34f, rr = padR * 0.14f;
+        android.graphics.Path p = new android.graphics.Path(), q = new android.graphics.Path();
+        p.addRoundRect(padX - arm, padY - padR, padX + arm, padY + padR, rr, rr, android.graphics.Path.Direction.CW);
+        q.addRoundRect(padX - padR, padY - arm, padX + padR, padY + arm, rr, rr, android.graphics.Path.Direction.CW);
+        p.op(q, android.graphics.Path.Op.UNION);
+        fill.setColor(0x26FFFFFF);
+        c.drawPath(p, fill);
+        int save = c.save();
+        c.clipPath(p);
+        fill.setColor(0x50FFFFFF);
+        if ((state & UP) != 0) c.drawRect(padX - arm, padY - padR, padX + arm, padY - arm, fill);
+        if ((state & DOWN) != 0) c.drawRect(padX - arm, padY + arm, padX + arm, padY + padR, fill);
+        if ((state & LEFT) != 0) c.drawRect(padX - padR, padY - arm, padX - arm, padY + arm, fill);
+        if ((state & RIGHT) != 0) c.drawRect(padX + arm, padY - arm, padX + padR, padY + arm, fill);
+        c.restoreToCount(save);
+        c.drawPath(p, line);
+        c.drawCircle(padX, padY, padR * 0.17f, line);
+    }
+
+    /** One of the D-pad's four buttons (#147). */
+    private void drawPadButton(Canvas c, int dx, int dy, int bit) {
+        float cx = padX + dx * padR * 0.66f, cy = padY + dy * padR * 0.66f, s = padR * 0.32f, rr = padR * 0.12f;
+        RectF r = new RectF(cx - s, cy - s, cx + s, cy + s);
+        fill.setColor((state & bit) != 0 ? 0x60FFFFFF : 0x26FFFFFF);
+        c.drawRoundRect(r, rr, rr, fill);
+        c.drawRoundRect(r, rr, rr, line);
+    }
+
     private void drawArrow(Canvas c, int dx, int dy, int bit) {
-        float cx = padX + dx * padR * 0.6f, cy = padY + dy * padR * 0.6f, s = padR * 0.22f;
+        float at = padR * (padStyle == 0 ? 0.6f : 0.66f);
+        float cx = padX + dx * at, cy = padY + dy * at, s = padR * (padStyle == 0 ? 0.22f : 0.17f);
         android.graphics.Path p = new android.graphics.Path();
         // a triangle pointing (dx, dy)
         p.moveTo(cx + dx * s, cy + dy * s);

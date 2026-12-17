@@ -1531,3 +1531,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - A tall area (no on-screen pad) counts as narrow() for the panels; the DS view ignores that and is centred (dsBelow).
 - Thor as a phone: `wm size 2340x1080`, `wm fixed-to-user-rotation enabled`, `wm user-rotation lock 1` (the rotation stays
   at 90 there, so the size is given sideways). Back: `wm user-rotation free`, `wm fixed-to-user-rotation default`, `wm size reset`.
+
+## 2.0.56: builds on devices that refuse taskset (#146), D-pad styles (#147)
+- #146 (Redmi Note 13 Pro): the build stopped at 4%, "Operation not permitted". 4% is where the first processes start, behind
+  `taskset MASK nice -n 10`; toybox prints exactly that and exits 1 when sched_setaffinity is refused. GameBuild.allowed() now
+  tries each with /system/bin/true first and leaves out what is refused; refused later anyway: the build starts over without them.
+- Reproduced on an emulator (android-34 google_apis, -writable-system, adb remount): /system/bin/taskset replaced by a script
+  that prints the error, and cpuinfo_max_freq bind-mounted so one core is faster (else no mask is chosen).
+- touch_dpad: 0 ring, 1 cross, 2 four buttons; only the drawing differs, presses are the same.
+- GameActivity runs on an emulator with a stub files/game/libff7.so (every native method empty, Strings "{}"): enough to look
+  at the on-screen controls.

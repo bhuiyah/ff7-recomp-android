@@ -2342,6 +2342,8 @@ public class LauncherActivity extends Activity {
         col.addView(button("Size and layout…", v -> startActivity(new Intent(this, TouchLayoutActivity.class))));
         col.addView(space(8));
         col.addView(button("Buttons shown…", v -> TouchLayoutActivity.buttonsShown(this, prefs, () -> { })));   // #88
+        col.addView(choiceRow("D-pad style\nWhat the on-screen D-pad looks like. All of them press diagonals too",
+                TouchControls.PAD_STYLES, new int[] { 0, 1, 2 }, "touch_dpad", 0));   // #147
         // GitHub #98: vibration on presses (on-screen buttons and the panels' buttons), and hiding
         // the on-screen controls after a while without a touch
         col.addView(choiceRow("Vibrate when pressed\nThe on-screen buttons and the panels' buttons. System follows "
@@ -3769,6 +3771,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("touch_float_r", prefs.getInt("touch_float_r", 100))
                     .putExtra("touch_haptic", prefs.getInt("touch_haptic", 0))       // #98
                     .putExtra("touch_haptic_strength", prefs.getInt("touch_haptic_strength", 1))   // #99
+                    .putExtra("touch_dpad", prefs.getInt("touch_dpad", 0))   // #147
                     .putExtra("touch_autohide", prefs.getInt("touch_autohide", 0))
                     .putExtra("portrait", prefs.getBoolean("portrait", false))
                     .putExtra("split", prefs.getBoolean("split", false))
