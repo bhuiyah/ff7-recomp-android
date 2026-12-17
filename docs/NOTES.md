@@ -1541,3 +1541,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - touch_dpad: 0 ring, 1 cross, 2 four buttons; only the drawing differs, presses are the same.
 - GameActivity runs on an emulator with a stub files/game/libff7.so (every native method empty, Strings "{}"): enough to look
   at the on-screen controls.
+
+## 2.0.57: touch layouts upright (#148), hotkeys (#149)
+- #148: the editor is always sideways, so a touch layout's offsets are fractions of the sideways screen. In Portrait and Split
+  held upright they were taken as fractions of the upright strip: too short across, too long down. TouchControls.offsetScale
+  now takes them from the long side across, at the buttons' own scale; Split lowers the shoulder groups after the layout's moves.
+  Nearly square screens (touch_layout_square) are as before. Clamps are only written back to the layout in the editor.
+- #149: setting "hotkeys" = "ACTION=KEY,..." (Hotkeys.java): companion.cpp's commands 1-6, 100 = the panels. KEY is Android's key
+  code, or minus the scan code where Android has none. Only for physical buttons, before ButtonMap; L2/R2 are refused (axes).
+- Both tested on an emulator with the stub libff7.so (1080x2340; `adb emu sensor set acceleration` turns it, Side by side and
+  Split follow the sensor, not user_rotation).

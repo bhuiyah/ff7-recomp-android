@@ -62,6 +62,7 @@ public class TestControl extends BroadcastReceiver {
         TYPES.put("slang_preset", String.class);       // RetroArch preset, relative to files/shaders ("" = off) (#114)
         TYPES.put("touch_hidden", String.class);          // Buttons shown: "L2,R2,DPAD" hides these (#88)
         TYPES.put("touch_layout", String.class);
+        TYPES.put("hotkeys", String.class);               // "ACTION=KEY,..." (Hotkeys, #149)
         TYPES.put("touch_layout_square", String.class);   // a foldable's inner screen (#66)
         // Settings > Storage > Custom folder's path ("" = the app's own folder), switched without moving anything
         TYPES.put("storage_custom", String.class);

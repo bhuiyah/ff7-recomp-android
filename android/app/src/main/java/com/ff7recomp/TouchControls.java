@@ -346,10 +346,22 @@ final class TouchControls extends View {
     private float offW = 1, offH = 1;
     private void offsetScale(int w, int h) {
         offW = w; offH = h;
-        if (passThrough || w <= 0 || h <= 0) return;
+        if (w <= 0 || h <= 0) return;
         View content = getRootView() != null ? getRootView().findViewById(android.R.id.content) : null;
         if (content == null) return;
         int rw = content.getWidth(), rh = content.getHeight();
+        // GitHub #148: the window held upright (Portrait, Split) with a layout made in the editor,
+        // which is always sideways: its offsets are fractions of that sideways screen, so they are
+        // taken from it (long side across), by the same factor as the buttons' size. Taken from the
+        // upright window they came out too short across and too long down, and the buttons overlapped.
+        // Nearly square screens keep their own layout (#66) and fractions.
+        if (rw > 0 && rh * 2 >= rw * 3) {
+            float k = unit / (rw / 8f * scale);
+            offW = rh * k;
+            offH = rw * k;
+            return;
+        }
+        if (passThrough) return;
         if (rw <= 0 || rh <= 0 || (rw >= rh) != (w >= h) || w > rw || h > rh || (w == rw && h == rh)) return;
         float k = Math.min(w, h) / (float) Math.min(rw, rh);
         offW = rw * k;
@@ -374,7 +386,9 @@ final class TouchControls extends View {
             if (r == null) continue;
             float dx = r.left < 0 ? -r.left : r.right > w ? w - r.right : 0;
             float dy = r.top < 0 ? -r.top : r.bottom > h ? h - r.bottom : 0;
-            if (dx != 0 || dy != 0) { moveItem(name, dx, dy); v[0] += dx / offW; v[1] += dy / offH; }
+            if (dx == 0 && dy == 0) continue;
+            moveItem(name, dx, dy);
+            if (editing) { v[0] += dx / offW; v[1] += dy / offH; }
         }
     }
 
@@ -467,11 +481,29 @@ final class TouchControls extends View {
         lStick.r = unit * 0.85f;
         lStick.homeX = padX;
         lStick.homeY = padY - padR - unit * 0.35f - lStick.r;
+        // each group moved by its offset, then kept on the screen (a bigger size can push it off)
+        offsetScale(w, h);
+        for (int gi = 0; gi < GROUPS; gi++) {
+            shift(gi, groupOff[2 * gi] * offW, groupOff[2 * gi + 1] * offH);
+            RectF r = bounds(gi);
+            if (r == null) continue;
+            float dx = r.left < 0 ? -r.left : r.right > w ? w - r.right : 0;
+            float dy = r.top < 0 ? -r.top : r.bottom > h ? h - r.bottom : 0;
+            if (dx != 0 || dy != 0) {
+                shift(gi, dx, dy);
+                if (editing) {   // in the game the layout stays as saved: the screen may turn (#148)
+                    groupOff[2 * gi] += dx / offW;
+                    groupOff[2 * gi + 1] += dy / offH;
+                }
+            }
+        }
+        placeItems(w, h);   // each button's own move and size (#98)
         // Split on a narrow screen (a foldable's cover screen held upright): the panels between
         // the pad's sides would be a thin column, so they go above the pad instead, the shoulder
         // groups brought down from the strip's top to sit just above the D-pad and face buttons.
         // Chosen by which gives the panels (drawn at min(w/1240, h/1080), CompanionView) more
-        // room (#56).
+        // room (#56). After the layout's own moves, so that the groups are lowered as they were
+        // arranged and stay clear of each other (#148).
         narrow = false;
         if (passThrough) {
             float gap = 8 * getResources().getDisplayMetrics().density;
@@ -492,21 +524,6 @@ final class TouchControls extends View {
                 }
             }
         }
-        // each group moved by its offset, then kept on the screen (a bigger size can push it off)
-        offsetScale(w, h);
-        for (int gi = 0; gi < GROUPS; gi++) {
-            shift(gi, groupOff[2 * gi] * offW, groupOff[2 * gi + 1] * offH);
-            RectF r = bounds(gi);
-            if (r == null) continue;
-            float dx = r.left < 0 ? -r.left : r.right > w ? w - r.right : 0;
-            float dy = r.top < 0 ? -r.top : r.bottom > h ? h - r.bottom : 0;
-            if (dx != 0 || dy != 0) {
-                shift(gi, dx, dy);
-                groupOff[2 * gi] += dx / offW;
-                groupOff[2 * gi + 1] += dy / offH;
-            }
-        }
-        placeItems(w, h);   // each button's own move and size (#98)
         for (Stick st : new Stick[] { lStick, rStick }) if (st.pointer < 0) { st.x = st.homeX; st.y = st.homeY; }
         if (onPlaced != null) post(onPlaced);
     }

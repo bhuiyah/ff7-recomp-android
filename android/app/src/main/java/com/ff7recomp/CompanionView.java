@@ -35,10 +35,10 @@ import java.util.Map;
  * Nothing from the game ships here: names and the map come from the player's own copy.
  */
 public class CompanionView extends View {
-    private static native String nativeState();
+    static native String nativeState();
     /** The game's snapshot (JSON), for the top screen's booster icons (GameActivity). */
     static String snapshot() { return nativeState(); }
-    private static native void nativeCommand(int cmd);
+    static native void nativeCommand(int cmd);
     private static native void nativeTap(int buttons);
     private static native void nativeSetArea(int top, int bottom);
     private static native void nativeBattleTap(float x, float y);

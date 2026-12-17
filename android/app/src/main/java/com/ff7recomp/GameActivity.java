@@ -424,7 +424,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             if (touch != null)
                 gameFrame.addView(touch, new android.widget.FrameLayout.LayoutParams(
                         android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-            if (panelsButton || panelKeyBit != 0) {
+            if (panelsButton || panelKeyBit != 0 || hotkeys.containsValue(Hotkeys.PANELS)) {
                 panelLayer = new PanelButton.Layer(this, gameFrame, panel, touch, panelsButton);
                 updatePanelButton();
                 setContentView(panelLayer);
@@ -698,6 +698,27 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         return combo ? buttons : buttons & ~bit;
     }
 
+    /** Settings > Controller > Hotkeys (#149), read in onCreate. */
+    private java.util.Map<Integer, Integer> hotkeys = new java.util.HashMap<>();
+    private android.widget.Toast hotkeyToast;
+
+    private void runHotkey(int action) {
+        if (action == Hotkeys.PANELS) {
+            if (panelLayer != null && panelLayer.usable()) panelLayer.setOpen(!panelLayer.open());
+            else if (arrangedSide) setPanelsHidden(!panelsHidden);
+            return;
+        }
+        CompanionView.nativeCommand(action);
+        // what it is now: the game writes its state for the panels ten times a second
+        ui.postDelayed(() -> {
+            String now = Hotkeys.now(action, CompanionView.nativeState());
+            if (now == null || isFinishing()) return;
+            if (hotkeyToast != null) hotkeyToast.cancel();
+            hotkeyToast = android.widget.Toast.makeText(this, now, android.widget.Toast.LENGTH_SHORT);
+            hotkeyToast.show();
+        }, 300);
+    }
+
     private void sendPad() {
         int[] pad = ButtonMap.apply(buttonMap, padButtons, padLt, padRt);
         int held = pad[0] | hatButtons | touchButtons | testButtons;
@@ -879,6 +900,11 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
+        int hotkey = Hotkeys.action(hotkeys, e);   // #149: that button's own action; the game does not get it
+        if (hotkey != 0) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) runHotkey(hotkey);
+            return true;
+        }
         // Digital L2/R2 on pads that report them as keys; 1/Home and 3/End on a keyboard.
         boolean l2 = code == KeyEvent.KEYCODE_BUTTON_L2 || code == KeyEvent.KEYCODE_1 || code == KeyEvent.KEYCODE_MOVE_HOME;
         boolean r2 = code == KeyEvent.KEYCODE_BUTTON_R2 || code == KeyEvent.KEYCODE_3 || code == KeyEvent.KEYCODE_MOVE_END;
@@ -969,6 +995,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         Haptics.setStrength(getIntent().getIntExtra("touch_haptic_strength", Haptics.MEDIUM));   // #99
         touchMode = getIntent().getIntExtra("touch_controls", 0);
         buttonMap = ButtonMap.read(getSharedPreferences("launcher", MODE_PRIVATE));
+        hotkeys = Hotkeys.read(getSharedPreferences("launcher", MODE_PRIVATE));
         if (touchMode != 2) {
             touch = new TouchControls(this, (buttons, lt, rt, lx, ly, rx, ry) -> {
                 touchButtons = buttons;
@@ -993,7 +1020,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         panelsButton = getIntent().getBooleanExtra("panel_button", false);
         int key = getIntent().getIntExtra("panel_key", 0);   // Off, Start, L3, R3
         panelKeyBit = key == 1 ? 0x0010 : key == 2 ? 0x0040 : key == 3 ? 0x0080 : 0;
-        boolean overlay = panelsButton || panelKeyBit != 0;
+        boolean overlay = panelsButton || panelKeyBit != 0 || hotkeys.containsValue(Hotkeys.PANELS);   // #149
         if (portrait || split || overlay) panel = new CompanionView(this);
         if (panel != null) panel.setGameArt(getIntent().getBooleanExtra("game_art", false));
         if (panel != null) panel.setDimScenes(getIntent().getBooleanExtra("panel_dim", true));

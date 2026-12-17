@@ -2407,6 +2407,14 @@ public class LauncherActivity extends Activity {
         maps.setOrientation(LinearLayout.VERTICAL);
         fillButtonMap(maps);
         col.addView(maps);
+        col.addView(space(10));
+        col.addView(text("Hotkeys", 16, TEXT));   // #149
+        col.addView(text("One button for each of these, without holding L3 first. Good for a handheld's extra buttons; "
+                + "the game no longer gets a button used here.", 14, DIM));
+        final LinearLayout keys = new LinearLayout(this);
+        keys.setOrientation(LinearLayout.VERTICAL);
+        fillHotkeys(keys);
+        col.addView(keys);
         col.addView(space(16));
         // Rumble (src/ffnx_port/rumble.cpp): FF7 has none of its own, so it follows the game
         RadioGroup rumbleGroup = new RadioGroup(this);
@@ -3890,6 +3898,40 @@ public class LauncherActivity extends Activity {
                             }).setNegativeButton("Cancel", null).show()));
         }
         maps.addView(button("Reset the buttons", v -> { ButtonMap.reset(prefs); fillButtonMap(maps); }));
+    }
+
+    /** Settings > Controller > Hotkeys (#149): one row per action; choosing one waits for a button. */
+    private void fillHotkeys(LinearLayout rows) {
+        rows.removeAllViews();
+        final java.util.Map<Integer, Integer> keys = Hotkeys.read(prefs);
+        for (int i = 0; i < Hotkeys.ACTIONS.length; i++) {
+            final int action = Hotkeys.ACTIONS[i];
+            final String name = Hotkeys.NAMES[i];
+            final Integer key = Hotkeys.keyOf(keys, action);
+            rows.addView(button(name + ":  " + (key == null ? "none" : Hotkeys.keyName(key)), v -> {
+                final android.app.AlertDialog[] d = new android.app.AlertDialog[1];
+                android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(name)
+                        .setMessage("Press the button to use for this.")
+                        .setNegativeButton("Cancel", null)
+                        .setOnKeyListener((dlg, code, e) -> {
+                            if (Hotkeys.reserved(e)) {
+                                // the D-pad, A and B still work the dialog
+                                if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && !Hotkeys.dialogKey(code))
+                                    d[0].setMessage("The game needs " + Hotkeys.keyName(Hotkeys.id(e)) + ". Press another button.");
+                                return !Hotkeys.dialogKey(code);
+                            }
+                            // on release, so that the button's release does not reach the launcher
+                            if (e.getAction() == KeyEvent.ACTION_UP) {
+                                Hotkeys.set(prefs, action, Hotkeys.id(e));
+                                dlg.dismiss();
+                                fillHotkeys(rows);
+                            }
+                            return true;
+                        });
+                if (key != null) b.setNeutralButton("Remove", (dlg, w) -> { Hotkeys.set(prefs, action, 0); fillHotkeys(rows); });
+                d[0] = b.show();
+            }));
+        }
     }
 
     private int boosterSpeed() {
