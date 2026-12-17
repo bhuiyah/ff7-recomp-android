@@ -1000,6 +1000,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (panel != null) panel.setBattleMenu(getIntent().getBooleanExtra("battle_menu", true));
         if (panel != null) panel.setBattleMenuHideTop(getIntent().getBooleanExtra("battle_menu_hide", true));
         if (panel != null) panel.setBattleMenuFull(getIntent().getBooleanExtra("battle_menu_full", false));
+        // the DS view below the game too (#145); CompanionView keeps the panels beside or over the game
+        if ((portrait || split) && getIntent().getBooleanExtra("ds_view_below", false)) panel.setDsBelow();
         if (split || (overlay && !portrait)) panel.setDeck(getIntent().getBooleanExtra("bottom_buttons", true));
         arrange(wantStacked());
         preferHighestRefreshRate(getWindow(), Compat.display(this));

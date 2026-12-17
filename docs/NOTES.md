@@ -1525,3 +1525,9 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Thor: the summon before (OpenGL ES and Vulkan) and after (OpenGL ES) from one save state; the swirl unchanged; a scene.bin
   with every enemy at 88000 HP (88000, 83454, 81207 as hits land); the map with and without a mod's picture.
 - Seen, not touched: the middle of Neo Bahamut's rock is missing for about a second as the camera draws back (geometry).
+## 2026-12-17: 2.0.55 -- the DS view below the game on one screen (#145)
+- Settings > Screen > "DS view on one screen too" (ds_view_below, off by default: single screens keep the panels, as decided
+  for 2.0.51). Portrait and Split; Side by side held upright. The panels stay beside the game and over it (onHide).
+- A tall area (no on-screen pad) counts as narrow() for the panels; the DS view ignores that and is centred (dsBelow).
+- Thor as a phone: `wm size 2340x1080`, `wm fixed-to-user-rotation enabled`, `wm user-rotation lock 1` (the rotation stays
+  at 90 there, so the size is given sideways). Back: `wm user-rotation free`, `wm fixed-to-user-rotation default`, `wm size reset`.

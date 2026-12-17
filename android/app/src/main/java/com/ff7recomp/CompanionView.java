@@ -471,7 +471,7 @@ public class CompanionView extends View {
         float deckH = deck ? (nar ? 212 * u : 110 * u) : 0, deckT = deck ? H - pad - deckH : H;
 
         JSONArray layout = state.optJSONArray("layout");
-        dsNow = ds != null && ds.ready() && onHide == null && !nar && (layout == null || layout.length() == 0);
+        dsNow = ds != null && ds.ready() && onHide == null && (!nar || dsBelow) && (layout == null || layout.length() == 0);
         if (dsNow) {
             regions = null;
             for (RectF b : new RectF[] { bookBox, hideBox, stripBox, panelBox }) b.setEmpty();
@@ -1695,6 +1695,10 @@ public class CompanionView extends View {
     // column beside the game, the ones that open over it, and the game's windows drawn here.
     private DsView ds;
     private boolean dsNow;
+    /** Below the game on the only screen (Portrait, Split; #145), where the area may be a tall one: the
+     *  DS view is centred in it. Beside the game or over it (onHide) the panels stay. */
+    private boolean dsBelow;
+    void setDsBelow() { dsBelow = true; setDsView(true); }
     private volatile GameFont modFont;
     void setDsView(boolean on) {
         if (!on) { ds = null; return; }

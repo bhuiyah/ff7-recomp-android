@@ -2146,6 +2146,14 @@ public class LauncherActivity extends Activity {
             if (prefs.getBoolean("ds_view", true) == dsStyle) rb.setChecked(true);
         }
         col.addView(styleGroup);
+        CheckBox dsBelow = new CheckBox(this);   // #145
+        dsBelow.setText("DS view on one screen too\nIn the Portrait and Split layouts, the area below the game shows the DS view instead of the panels. "
+                + "Side by side keeps the panels, except held upright");
+        dsBelow.setTextColor(TEXT);
+        dsBelow.setTextSize(16);
+        dsBelow.setChecked(prefs.getBoolean("ds_view_below", false));
+        dsBelow.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("ds_view_below", on).apply());
+        col.addView(dsBelow);
         CheckBox artBox = new CheckBox(this);   // #79
         artBox.setText("Game pictures on the panels\nPortraits and the world map as the game itself shows them, with your mods' versions "
                 + "(menu avatars, a labelled map...). Off: the original portraits and the panels' own map");
@@ -3777,6 +3785,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
                     .putExtra("ds_view", prefs.getBoolean("ds_view", true))
+                    .putExtra("ds_view_below", prefs.getBoolean("ds_view_below", false))   // #145
                     .putExtra("battle_menu_full", prefs.getBoolean("battle_menu_full", false))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))
