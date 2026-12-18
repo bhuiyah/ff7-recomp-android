@@ -332,6 +332,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
     private android.widget.FrameLayout gameFrame;   // the game's SurfaceView and the booster icons
     private CompanionView panel;                     // portrait: the panels below the game
+    private CompanionView secondPanels;              // the second screen's panels or DS view
     private boolean surfaceReady, waitPosted, arrangedTall;
 
     /** The game's frame: the whole window, or (portrait) as wide as the window and as tall as
@@ -706,6 +707,18 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (action == Hotkeys.PANELS) {
             if (panelLayer != null && panelLayer.usable()) panelLayer.setOpen(!panelLayer.open());
             else if (arrangedSide) setPanelsHidden(!panelsHidden);
+            return;
+        }
+        if (action == Hotkeys.DSVIEW) {   // #152: the second screen's style, switched in game and kept
+            CompanionView v = secondPanels != null ? secondPanels : panel != null && panel.dsBelowSet() ? panel : null;
+            if (v == null) return;
+            boolean on = !v.dsViewOn();
+            v.setDsView(on);
+            if (panel != null && panel != v && panel.dsBelowSet()) panel.setDsView(on);
+            if (v == secondPanels) getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("ds_view", on).apply();
+            if (hotkeyToast != null) hotkeyToast.cancel();
+            hotkeyToast = android.widget.Toast.makeText(this, on ? "DS view" : "Panels", android.widget.Toast.LENGTH_SHORT);
+            hotkeyToast.show();
             return;
         }
         CompanionView.nativeCommand(action);
@@ -1213,7 +1226,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             @Override public void surfaceDestroyed(SurfaceHolder h) { nativeSetCompanionSurface(null, 0, 0); }
         });
         layers.addView(windows);
-        CompanionView panels = new CompanionView(ctx);
+        CompanionView panels = secondPanels = new CompanionView(ctx);
         panels.setGameArt(getIntent().getBooleanExtra("game_art", false));
         panels.setDimScenes(getIntent().getBooleanExtra("panel_dim", true));
         panels.setMissables(getIntent().getBooleanExtra("missables", true));

@@ -13,12 +13,13 @@ import java.util.Map;
  * button Android has no code for (some handhelds' extra buttons).
  */
 final class Hotkeys {
-    /** Open and close the panels; the rest are companion.cpp's commands. */
-    static final int PANELS = 100;
+    /** Open and close the panels; switch the second screen between the DS view and the panels
+     *  (#152); the rest are companion.cpp's commands. */
+    static final int PANELS = 100, DSVIEW = 101;
     static final int SPEED = 1, SAVE = 2, LOAD = 3, BATTLES = 4, BPLUS = 5, SLOW = 6;
-    static final int[] ACTIONS = { SPEED, SLOW, BATTLES, BPLUS, SAVE, LOAD, PANELS };
+    static final int[] ACTIONS = { SPEED, SLOW, BATTLES, BPLUS, SAVE, LOAD, PANELS, DSVIEW };
     static final String[] NAMES = { "Speed up", "Slow motion", "Random battles on/off", "Battle+ on/off",
-            "Save state", "Load state", "Open or close the panels" };
+            "Save state", "Load state", "Open or close the panels", "Second screen: DS view or panels" };
 
     static int id(KeyEvent e) { return e.getKeyCode() != KeyEvent.KEYCODE_UNKNOWN ? e.getKeyCode() : -e.getScanCode(); }
 

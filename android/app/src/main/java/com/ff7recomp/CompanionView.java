@@ -1700,8 +1700,10 @@ public class CompanionView extends View {
     private boolean dsBelow;
     void setDsBelow() { dsBelow = true; setDsView(true); }
     private volatile GameFont modFont;
+    boolean dsViewOn() { return ds != null; }
+    boolean dsBelowSet() { return dsBelow; }
     void setDsView(boolean on) {
-        if (!on) { ds = null; return; }
+        if (!on) { ds = null; postInvalidate(); return; }
         final DsView d = ds = new DsView(this);
         final Context app = getContext().getApplicationContext();
         new Thread(() -> {

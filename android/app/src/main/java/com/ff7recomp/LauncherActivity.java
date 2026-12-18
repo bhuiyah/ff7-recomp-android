@@ -1961,7 +1961,7 @@ public class LauncherActivity extends Activity {
         col.addView(stepsLabel);
         RadioGroup stg = new RadioGroup(this);
         stg.setOrientation(smallScreen ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        String[] stepNames = { "1× 2× 3×", "1× 1.5× 2× 3×", "1.5× on / off", "2× on / off" };
+        String[] stepNames = { "1× 2× 3×", "1× 1.5× 2× 3×", "1.5× on / off", "2× on / off", "3× on / off" };
         int curSteps = prefs.getInt("speed_steps", 0);
         for (int i = 0; i < stepNames.length; i++) {
             RadioButton rb = new RadioButton(this);
