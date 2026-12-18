@@ -272,6 +272,9 @@ final class GameInstall {
         if (!missing.isEmpty())
             return "the game's data folder here is incomplete, these files are missing: " + String.join(", ", missing)
                     + ". Check that the game is fully installed (in Steam or GameNative: verify the game files), then import again";
+        // a complete copy is in: an unfinished Steam download (or a repair cut short in 2.0.57 and
+        // older, #152) no longer stands for the game
+        steamDownloading().delete();
         return null;
     }
 
@@ -284,7 +287,10 @@ final class GameInstall {
         File exe = new File(game, "ff7_en.exe");
         String before = exe.isFile() ? GameBuild.sha1(exe) : null;
         File mark = steamDownloading();
-        if (!mark.isFile()) new FileOutputStream(mark).close();
+        // GitHub #152: only a first download marks the game as incomplete. A repair of a game
+        // already here replaces each file whole (written aside, then renamed), so a repair cut
+        // short leaves a playable game; marking it hid the game until the download finished.
+        if (!mark.isFile() && !hasGame()) new FileOutputStream(mark).close();
         String err = new SteamFiles(link).downloadGame(game, p::update, cancel);
         if (err != null) return err;
         String sha = GameBuild.sha1(exe);

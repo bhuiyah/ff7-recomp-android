@@ -1551,3 +1551,12 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   code, or minus the scan code where Android has none. Only for physical buttons, before ButtonMap; L2/R2 are refused (axes).
 - Both tested on an emulator with the stub libff7.so (1080x2340; `adb emu sensor set acceleration` turns it, Side by side and
   Split follow the sensor, not user_rotation).
+
+## 2.0.58: the game no longer "disappears" after a Steam repair cut short (#152)
+- #152 (Thor, 2.0.57): after an interrupted rebuild the launcher asked for the game again; importing the folder copied, built,
+  and came back to the same screen. Cause: files/game/.steam-download, the "first download unfinished" mark, makes hasGame()
+  false. "Repair from Steam" set it too, over a complete game, and a repair cut short left it; importGame never removed it.
+- Now only a first download (no game yet) sets the mark (a repair replaces each file whole, so a cut-short repair leaves a
+  playable game), and a successful import deletes it, which also frees games already stuck this way.
+- Reproduced and tested on an emulator (android-34): a real app import of a minimal folder (the real ff7_en, 1-byte REQUIRED
+  files), `touch` of the mark, 2.0.57 shows "not imported yet" after every import; 2.0.58 imports and goes on to build.
