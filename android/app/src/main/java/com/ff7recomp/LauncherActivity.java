@@ -70,6 +70,10 @@ public class LauncherActivity extends Activity {
     private DownloadQueue queue;
     // one catalog / downloader / queue per process: downloads outlive a recreated activity
     private static ModCatalog sCatalog;
+    /** #153: the game was started from a home shortcut or Quick Launch with Settings > "Close the app too"
+     *  on: when it ends (not when it crashes), the app closes instead of showing this launcher. */
+    private static boolean sCloseAfterGame, sGameStarted;
+    private static long sGameStartedAt;
     private static boolean sQuickLaunched;   // #118: Quick Launch already started the game in this app process
     private static ModDownloader sDownloader;
     private static DownloadQueue sQueue;
@@ -449,6 +453,7 @@ public class LauncherActivity extends Activity {
         if (state == null && !sQuickLaunched && prefs.getBoolean("quick_launch", false) && li != null
                 && Intent.ACTION_MAIN.equals(li.getAction()) && !li.getBooleanExtra(TestControl.EXTRA_PLAY, false)) {
             sQuickLaunched = true;
+            sCloseAfterGame = prefs.getBoolean("close_after_game", false);
             ticker.postDelayed(() -> { if (!busy && install.hasGame() && ready() && TestControl.gamePid(this) <= 0) play(); }, 300);
         }
         // catalogs older than a day are fetched quietly in the background (as 7th Heaven does)
@@ -468,6 +473,7 @@ public class LauncherActivity extends Activity {
         ticker.removeCallbacks(buildTick);
         ticker.post(buildTick);
         testPlay(getIntent(), 0);
+        closeAfterGame(0);
         front = true;
         clearTries = 0;
         clearModCacheAfterGame();
@@ -2457,6 +2463,13 @@ public class LauncherActivity extends Activity {
         keys.setOrientation(LinearLayout.VERTICAL);
         fillHotkeys(keys);
         col.addView(keys);
+        CheckBox hkNote = new CheckBox(this);   // #149: the speed badge already shows it
+        hkNote.setText("Show a note when a hotkey is used");
+        hkNote.setTextSize(16);
+        hkNote.setTextColor(TEXT);
+        hkNote.setChecked(prefs.getBoolean("hotkey_note", true));
+        hkNote.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("hotkey_note", on).apply());
+        col.addView(hkNote);
         col.addView(space(16));
         // Rumble (src/ffnx_port/rumble.cpp): FF7 has none of its own, so it follows the game
         RadioGroup rumbleGroup = new RadioGroup(this);
@@ -2512,6 +2525,14 @@ public class LauncherActivity extends Activity {
         col.addView(ql);
         col.addView(text("From the next time you open the app. Hold Select+Start in the game and choose Leave to get "
                 + "to this launcher; it doesn't start the game again until the app is opened anew.", 14, DIM));
+        CheckBox ca = new CheckBox(this);   // GitHub #153
+        ca.setText("Close the app too when you leave a game started by Quick Launch or a home shortcut");
+        ca.setTextSize(16);
+        ca.setTextColor(TEXT);
+        ca.setChecked(prefs.getBoolean("close_after_game", false));
+        ca.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("close_after_game", on).apply());
+        col.addView(ca);
+        col.addView(text("Like a game of its own: leaving or quitting goes back to your home screen, not to this launcher.", 14, DIM));
         col.addView(space(16));
         col.addView(text("In game: press Start during a movie to skip it. Select+L1 / Select+R1 save and load the game's whole state, "
                 + "Select+Left / Right change the slot. Hold Select+Start to leave the game.", 14, DIM));
@@ -3809,7 +3830,11 @@ public class LauncherActivity extends Activity {
                                   prefs.getBoolean("autofire", false), prefs.getInt("rumble", 0),
                                   prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true));
             install.writeCompanion("off");   // battle windows stay on the top screen
-            runOnUiThread(() -> startActivity(new Intent(this, GameActivity.class)
+            runOnUiThread(() -> {
+              sGameStarted = sCloseAfterGame;
+              sGameStartedAt = System.currentTimeMillis();
+              startActivity(new Intent(this, GameActivity.class)
+                    .putExtra("close_after", sCloseAfterGame)   // #153
                     .putExtra("touch_controls", prefs.getInt("touch_controls", 0))
                     .putExtra("touch_layout", prefs.getString("touch_layout", ""))
                     .putExtra("touch_layout_square", TouchControls.savedLayout(prefs, "touch_layout_square"))   // #66
@@ -3843,7 +3868,8 @@ public class LauncherActivity extends Activity {
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
                     .putExtra("aspect", prefs.getInt("aspect", 2))
                     .putExtra("pip", prefs.getBoolean("pip", false))   // #106
-                    .putExtra("fps", fps), gameDisplayOptions()));
+                    .putExtra("fps", fps), gameDisplayOptions());
+            });
             return null;
         });
     }
@@ -4123,6 +4149,19 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    /** #153: back from a game started by a home shortcut or Quick Launch: close the app, as a game
+     *  would. Not after a crash (the launcher says what happened), and only once the game has gone. */
+    private void closeAfterGame(int tries) {
+        if (!sGameStarted) return;
+        if (TestControl.gamePid(this) > 0) {   // still ending, or the game is on top again
+            if (tries < 10) ticker.postDelayed(() -> closeAfterGame(tries + 1), 300);
+            return;
+        }
+        sGameStarted = sCloseAfterGame = false;
+        if (Reports.lastGameCrash(this) >= sGameStartedAt) return;
+        finishAndRemoveTask();
+    }
+
     /** Opened from a profile shortcut: switch to the profile and press Play once ready. */
     private void openProfileShortcut(Intent i) {
         if (i == null) return;
@@ -4134,6 +4173,7 @@ public class LauncherActivity extends Activity {
         for (String n : library.profileNames()) if (n.equalsIgnoreCase(name)) found = n;
         if (found == null) { toastDialog("There is no profile called “" + name + "” any more. Delete the shortcut, or make a new one."); return; }
         if (!found.equalsIgnoreCase(library.activeProfile())) switchTo(found);
+        sCloseAfterGame = prefs.getBoolean("close_after_game", false);
         playWhenReady(0);
     }
 

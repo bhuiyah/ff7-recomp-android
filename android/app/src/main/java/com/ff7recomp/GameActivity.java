@@ -702,6 +702,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     /** Settings > Controller > Hotkeys (#149), read in onCreate. */
     private java.util.Map<Integer, Integer> hotkeys = new java.util.HashMap<>();
     private android.widget.Toast hotkeyToast;
+    private boolean hotkeyNote = true;   // Settings > Controller > Show a note when a hotkey is used (#149)
 
     private void runHotkey(int action) {
         if (action == Hotkeys.PANELS) {
@@ -716,6 +717,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             v.setDsView(on);
             if (panel != null && panel != v && panel.dsBelowSet()) panel.setDsView(on);
             if (v == secondPanels) getSharedPreferences("launcher", MODE_PRIVATE).edit().putBoolean("ds_view", on).apply();
+            if (!hotkeyNote) return;
             if (hotkeyToast != null) hotkeyToast.cancel();
             hotkeyToast = android.widget.Toast.makeText(this, on ? "DS view" : "Panels", android.widget.Toast.LENGTH_SHORT);
             hotkeyToast.show();
@@ -725,7 +727,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         // what it is now: the game writes its state for the panels ten times a second
         ui.postDelayed(() -> {
             String now = Hotkeys.now(action, CompanionView.nativeState());
-            if (now == null || isFinishing()) return;
+            if (now == null || isFinishing() || !hotkeyNote) return;
             if (hotkeyToast != null) hotkeyToast.cancel();
             hotkeyToast = android.widget.Toast.makeText(this, now, android.widget.Toast.LENGTH_SHORT);
             hotkeyToast.show();
@@ -848,6 +850,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable askQuit = this::askQuit;
     private boolean quitHeld;
+    private boolean closeAfter;   // #153: started from a home shortcut or Quick Launch, with "close the app" on
     private android.app.AlertDialog quitDialog;
 
     private void askQuit() {
@@ -859,7 +862,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         sendPad();
         quitDialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Leave the game?")
-                .setMessage("You go back to the launcher. Anything since your last save is lost.")
+                .setMessage((closeAfter ? "The app closes." : "You go back to the launcher.") + " Anything since your last save is lost.")
                 .setPositiveButton("Leave", (d, w) -> leaveGame())
                 .setNegativeButton("Keep playing", null)
                 .show();
@@ -1009,6 +1012,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         touchMode = getIntent().getIntExtra("touch_controls", 0);
         buttonMap = ButtonMap.read(getSharedPreferences("launcher", MODE_PRIVATE));
         hotkeys = Hotkeys.read(getSharedPreferences("launcher", MODE_PRIVATE));
+        hotkeyNote = getSharedPreferences("launcher", MODE_PRIVATE).getBoolean("hotkey_note", true);
+        closeAfter = getIntent().getBooleanExtra("close_after", false);   // #153
         if (touchMode != 2) {
             touch = new TouchControls(this, (buttons, lt, rt, lx, ly, rx, ry) -> {
                 touchButtons = buttons;
