@@ -1966,7 +1966,9 @@ public class LauncherActivity extends Activity {
         stepsLabel.setPadding(0, dp(8), 0, 0);
         col.addView(stepsLabel);
         RadioGroup stg = new RadioGroup(this);
-        stg.setOrientation(smallScreen ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        // one per line on every screen: five in a row ran past the right edge below ~800dp wide,
+        // where the on/off choices were cut off (GitHub #149)
+        stg.setOrientation(LinearLayout.VERTICAL);
         String[] stepNames = { "1× 2× 3×", "1× 1.5× 2× 3×", "1.5× on / off", "2× on / off", "3× on / off" };
         int curSteps = prefs.getInt("speed_steps", 0);
         for (int i = 0; i < stepNames.length; i++) {
