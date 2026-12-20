@@ -5033,14 +5033,23 @@ public class LauncherActivity extends Activity {
         // the tabs scroll in a strip of their own, which always shows the one open: Settings' seven
         // and its search box ran past the edge on a 1920-pixel screen, and Start, Storage and the
         // search box could not be seen
-        HorizontalScrollView strip = new HorizontalScrollView(this);
+        // L1 and R1 stay at the strip's two ends as the pad's buttons, whatever is scrolled (the user:
+        // "very off": small, jammed against the tabs, and scrolled away with them); a touch works too
+        final int count = names.length;
+        final int reserve = dp(smallScreen ? 44 : 56) + ("settings".equals(page) ? dp(smallScreen ? 112 : 152) : 0);
+        HorizontalScrollView strip = new HorizontalScrollView(this) {
+            @Override protected void onMeasure(int w, int h) {   // as wide as its tabs, leaving R1 and the search box their room
+                int avail = Math.max(0, MeasureSpec.getSize(w) - reserve);
+                super.onMeasure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST), h);
+            }
+        };
         strip.setHorizontalScrollBarEnabled(false);
         strip.setFillViewport(false);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         strip.addView(row);
-        tabBar.addView(strip, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(text("L1", smallScreen ? 11 : 13, DIM));
+        tabBar.addView(shoulder("L1", () -> showTab(page, (cur + count - 1) % count)));
+        tabBar.addView(strip, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         View shown = null;
         for (int i = 0; i < names.length; i++) {
             final int t = i;
@@ -5055,7 +5064,7 @@ public class LauncherActivity extends Activity {
             row.addView(b);
             if (i == cur) shown = b;
         }
-        row.addView(text("R1", smallScreen ? 11 : 13, DIM));
+        tabBar.addView(shoulder("R1", () -> showTab(page, (cur + 1) % count)));
         final View open = shown;
         if (open != null) strip.post(() -> {
             int left = open.getLeft() - dp(40), right = open.getRight() + dp(40);
@@ -5064,7 +5073,7 @@ public class LauncherActivity extends Activity {
         });
         if ("settings".equals(page)) {
             EditText q = new EditText(this);
-            q.setHint("Search settings");
+            q.setHint("Search");
             q.setSingleLine(true);
             q.setTextSize(smallScreen ? 13 : 15);
             q.setText(search);
@@ -5074,11 +5083,25 @@ public class LauncherActivity extends Activity {
                 @Override public void afterTextChanged(android.text.Editable e) { search = e.toString().trim(); refresh(); }
             });
             helps.put(q, "Type part of a setting's name: every group is searched.");
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(smallScreen ? 130 : 190), ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(smallScreen ? 100 : 140), ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginStart(dp(12));
             tabBar.addView(q, lp);
             theme(q);
         }
+    }
+
+    /** L1 / R1 beside the tabs: the pad's shoulder buttons, drawn as small keys; a touch switches tabs too. */
+    private TextView shoulder(String name, Runnable go) {
+        TextView k = text(name, smallScreen ? 11 : 13, TEXT);
+        k.setTypeface(Typeface.DEFAULT_BOLD);
+        k.setGravity(Gravity.CENTER);
+        k.setBackground(window(0x30FFFFFF, 0x18FFFFFF, 6));
+        k.setPadding(dp(smallScreen ? 6 : 8), dp(2), dp(smallScreen ? 6 : 8), dp(2));
+        k.setOnClickListener(v -> { sound(Sfx.CURSOR); search = ""; go.run(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(dp(4), 0, dp(4), 0);
+        k.setLayoutParams(lp);
+        return k;
     }
 
     /** The help line: what the focused row is for; else the page's own line. */

@@ -1602,3 +1602,9 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   one group; the player's group is drawn as before, the others faint under it; items on another level faint;
   ladder ends only on yours; an exit on another level gets a yellow arrowhead (up or down). DS view: one floor
   mask per group (furniture fill does not cover another level's floor); panels: a Path per group.
+
+## 2026-12-20: 2.0.63 -- L1 / R1 pinned at the tab row's ends (the user: "very off")
+- 2.0.61 put L1 and R1 inside the scrolling tab strip: small, jammed against the tabs, and scrolled out of view. Now they are
+  keys (bold, a small window) outside it, at both ends; a touch switches tabs too. The strip (a HorizontalScrollView that measures
+  at most the width left after R1 and, in Settings, the 140 dp search box) still keeps the open tab in view. "Search settings" -> "Search".
+- Thor: Settings at Picture, Second screen, Storage (R1) and back to Start (a touch on L1); Controls and Mods.
