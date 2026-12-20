@@ -215,3 +215,12 @@ Java_com_ff7recomp_Sfx_nativeModFiles(JNIEnv *env, jclass, jstring jprofile, jst
     env->ReleaseStringUTFChars(jcache, c);
     return out;
 }
+// LosGuard.java (docs/LOS_GUARD.md): where a byte[] lives. The guard is a large object, which ART
+// never moves, so its data pointer is its address; only logged and checked against ff7_en.exe's range.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_ff7recomp_LosGuard_nativeAddress(JNIEnv *env, jclass, jbyteArray a) {
+    void *p = env->GetPrimitiveArrayCritical(a, nullptr);
+    jlong r = p ? (jlong)(uintptr_t)p : -1;
+    if (p) env->ReleasePrimitiveArrayCritical(a, p, JNI_ABORT);
+    return r;
+}

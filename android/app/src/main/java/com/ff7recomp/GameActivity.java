@@ -965,6 +965,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onCreate(Bundle state) {
+        // First: before the exe is mapped and before any large array (docs/LOS_GUARD.md)
+        LosGuard.install(this);
         super.onCreate(state);
         Reports.keepJavaCrashes(this);
         current = this;
@@ -1337,6 +1339,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         }
         Storage.exportEnv(this);   // #120: the mods may be in a folder of their own
         nativeStart(game.getAbsolutePath(), base.getAbsolutePath());
+        LosGuard.scheduleTestFill(this, ui);   // FF7_TEST_LOS_FILL_MB in env.txt, debug builds only
         updatePip();   // #106: allowed once the game runs
         startRumble(getApplicationContext());
     }
