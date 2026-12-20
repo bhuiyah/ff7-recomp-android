@@ -5284,22 +5284,17 @@ public class LauncherActivity extends Activity {
     // ---- Play ------------------------------------------------------------------------------
     private View playPage() {
         LinearLayout col = column();
-        boolean can = ready() && !busy;
-        String why = can ? null : "The game isn't ready yet: Game > Files.";
-        LinearLayout go = valueRow("Play", "", why != null ? why : "Starts the game as Settings > Start says.", v -> play());
+        // GitHub #156: rows that could not start the game were disabled, which on a touch screen looked
+        // the same as enabled and did nothing when tapped (the reason was only in the help line, which a
+        // tap never shows). They stay tappable now, dimmed, and say why with the way to fix it.
+        final String why = playBlocked();
+        LinearLayout go = playRow("Play", "", why, "Starts the game as Settings > Start says.", null);
         ((TextView) go.getChildAt(0)).setTextSize(smallScreen ? 18 : 22);
         ((TextView) go.getChildAt(0)).setTypeface(Typeface.DEFAULT_BOLD);
-        go.setEnabled(can);
         col.addView(go);
-        LinearLayout cont = valueRow("Continue", "your newest save", why != null ? why : "Straight into your newest save, past the title.", v -> play("continue"));
-        cont.setEnabled(can);
-        col.addView(cont);
-        LinearLayout ng = valueRow("New game", "", why != null ? why : "A new game from the beginning.", v -> play("newgame"));
-        ng.setEnabled(can);
-        col.addView(ng);
-        LinearLayout st = valueRow("Resume a save state", "the slot in use", why != null ? why : "Loads the save state in the slot in use. Saves has all of them.", v -> play("resume"));
-        st.setEnabled(can);
-        col.addView(st);
+        col.addView(playRow("Continue", "your newest save", why, "Straight into your newest save, past the title.", "continue"));
+        col.addView(playRow("New game", "", why, "A new game from the beginning.", "newgame"));
+        col.addView(playRow("Resume a save state", "the slot in use", why, "Loads the save state in the slot in use. Saves has all of them.", "resume"));
         col.addView(subHeading("How it will start"));
         col.addView(valueRow("Frame rate", fpsName(prefs.getInt("fps", 3)), "Settings > Speed.", v -> showTab("settings", 1)));
         boolean second = prefs.getBoolean("bottom_screen", true);
@@ -5308,7 +5303,32 @@ public class LauncherActivity extends Activity {
         col.addView(valueRow("Battle+", prefs.getBoolean("battle_plus", false) ? "On" : "Off", "Settings > Game rules.", v -> showTab("settings", 2)));
         col.addView(valueRow("Speed", speedText(boosterSpeed10()) + "×", "Settings > Game rules.", v -> showTab("settings", 2)));
         col.addView(valueRow("Mods", library.enabledCount() + " of " + library.mods.size() + " on", "Mods > Installed.", v -> showTab("mods", 0)));
+        col.addView(subHeading("Leave"));
+        col.addView(valueRow("Quit", "", "Closes FF7Recomp (also in Help > About).", v -> quitApp()));   // #156
         return scroll(col);
+    }
+
+    /** Why Play can't start the game right now, or null when it can. */
+    private String playBlocked() {
+        if (busy) return "Wait for the work in progress to finish first.";
+        if (!install.hasGame()) return "Your copy of FF7 isn't set up yet: Game > Files.";
+        if (GameBuild.running) return "The game is being built for this device: Game > Files shows how far it is.";
+        if (JobService.running != null) return "Wait for the work in progress to finish first.";
+        if (!build.built()) return build.relinkOnly() ? "The game needs a quick update first: Game > Files > Update the game."
+                : "The game isn't built for this device yet: Game > Files.";
+        return null;
+    }
+
+    private LinearLayout playRow(String name, String value, final String why, String help, final String how) {
+        LinearLayout row = valueRow(name, value, why != null ? why : help, v -> {
+            String w = playBlocked();
+            if (w == null) { play(how); return; }
+            sound(Sfx.ERROR);
+            android.widget.Toast.makeText(this, w, android.widget.Toast.LENGTH_LONG).show();
+            if (!busy && JobService.running == null) show("game");
+        });
+        if (why != null) row.setAlpha(0.5f);
+        return row;
     }
 
     // ---- Controls > Shortcuts ----------------------------------------------------------------
