@@ -47,27 +47,27 @@ and I would rather you know before you install it.
   cancel; Tab or C open the menu; V is Square; Q/Page Up and E/Page Down are L1/R1; 1/Home
   and 3/End are L2/R2; Esc or P is Start; Shift or Insert is Select.
 - Hotkeys: one button of your choice for speed, slow motion, random battles, Battle+, save states or
-  the panels (**Settings** → **Controller** → **Hotkeys**).
-- English, French, German or Spanish (**Settings** → **Language**), from the languages
+  the panels (**Controls** → **Shortcuts**).
+- English, French, German or Spanish (**Settings** → **Sound and text**), from the languages
   your Steam copy includes. Mods that replace text stay in their own language (most are English).
 - On-screen touch controls for devices with one screen and no controller (D-pad, A/B/X/Y,
-  L1/L2/R1/R2, Start/Select); they hide when a controller is used. **Settings** → **On-screen
+  L1/L2/R1/R2, Start/Select); they hide when a controller is used. **Controls** → **On-screen
   controls**: Automatic, Always or Off, their size and place, the D-pad's style, and which buttons are shown.
-- On screens wider than 16:9 (most phones), **Settings** → **Display** → **16:9, stretched to fill** removes the
+- On screens wider than 16:9 (most phones), **Settings** → **Picture** → **16:9, stretched to fill** removes the
   black bars at the sides.
-- **Everything stretched to fill** (**Settings** → **Display**) stretches the whole 4:3 picture to the screen,
+- **Everything stretched to fill** (**Settings** → **Picture**) stretches the whole 4:3 picture to the screen,
   fields and movies too.
-- Frame generation (**Settings** → **Frame generation**): up to 60 frames a second shown while the game
+- Frame generation (**Settings** → **Picture** → **Frame generation**): up to 60 frames a second shown while the game
   keeps its own speed, with your own copy of Lossless Scaling (not included). Off by default; it adds
   some delay.
-- Button swaps (**Settings** → **Controller**): any controller or keyboard button can work as any other.
-- A CRT filter (**Settings** → **Display**) in four styles: Classic (light scanlines and a stripe mask), TV, Sharp monitor and Soft TV (beams on 240 lines, a shadow mask or aperture grille, after Timothy Lottes' public-domain CRT shader), each with Curvature and Vignette switches.
-- RetroArch shader presets (**Settings** → **RetroArch shaders**, Vulkan and OpenGL ES): any `.slangp` (CRT-Royale, Guest's CRT shaders, handheld LCDs, upscalers...), run by [librashader](https://github.com/SnowflakePowered/librashader). The launcher downloads RetroArch's shader pack, lists its presets with a search, and has a slider for each preset parameter; your own presets go in `Android/data/com.ff7recomp/files/shaders`.
-- Renderer (**Settings** → **Display**): Vulkan (default) or OpenGL ES, for GPUs whose Vulkan driver
+- Button swaps (**Controls** → **Buttons**): any controller or keyboard button can work as any other.
+- A CRT filter (**Settings** → **Picture**) in four styles: Classic (light scanlines and a stripe mask), TV, Sharp monitor and Soft TV (beams on 240 lines, a shadow mask or aperture grille, after Timothy Lottes' public-domain CRT shader), each with Curvature and Vignette switches.
+- RetroArch shader presets (**Settings** → **Picture** → **RetroArch shaders**, Vulkan and OpenGL ES): any `.slangp` (CRT-Royale, Guest's CRT shaders, handheld LCDs, upscalers...), run by [librashader](https://github.com/SnowflakePowered/librashader). The launcher downloads RetroArch's shader pack, lists its presets with a search, and has a slider for each preset parameter; your own presets go in `Android/data/com.ff7recomp/files/shaders`.
+- Renderer (**Settings** → **Picture**): Vulkan (default) or OpenGL ES, for GPUs whose Vulkan driver
   has trouble with the game.
-- Portrait on phones (**Settings** → **Screen**): the game at the top; below it the party, location,
+- Portrait on phones (**Settings** → **Second screen**): the game at the top; below it the party, location,
   enemy HP and a touch deck (menu, save/load state, speed), then the on-screen controls.
-- One screen held sideways: a button over the game (**Settings** → **Screen** → **Button for the panels**)
+- One screen held sideways: a button over the game (**Settings** → **Second screen** → **Button for the panels**)
   opens the panels described next and closes them again; drag it to move it.
 - On the AYN Thor's bottom screen: party status, location, enemy HP in battle, a touch deck
   (menu, save/load state, speed, random battles, battle enhancement); it dims during cutscenes.
@@ -76,9 +76,9 @@ and I would rather you know before you install it.
   after where they lead, items, materia and save points, the other people, and you with the way
   you face and a trail of where you walked. Each map is made on the device from the field the game
   has just loaded, and turned so that up on the map is into the screen.
-  **Settings** → **Screen** → **Use the second screen** off leaves the bottom screen to other apps
+  **Settings** → **Second screen** → **Use the second screen** off leaves the bottom screen to other apps
   (a guide, a browser).
-- **DS view** (the default; Settings > Screen > Second screen style goes back to the panels): the second screen drawn as FF7's own menu, one big thing at a time.
+- **DS view** (the default; Settings > Second screen > Second screen style goes back to the panels): the second screen drawn as FF7's own menu, one big thing at a time.
   A floor plan with its exits named, the world in its own ground textures, the battle menu, materia slots; the rest is behind More.
   Everything is drawn on your device from your own game files.
 - In battle the bottom screen is a touch battle menu: whose turn it is, Attack (or Limit), the
@@ -107,14 +107,14 @@ On the AYN Thor, with mods from the 7th Heaven catalogs (Tsunamods' Finishing To
 | **Dual screen: world map, with where you are** | **CRT filter** |
 | ![Get mods: the 7th Heaven catalogs by category, with search](docs/images/launcher-get-mods.jpg) | ![Mods: enable, order, options; the options one mod sets for another are shown](docs/images/launcher-mods.jpg) |
 | **Get mods** | **Your mods** |
-| ![Building the game on the device from your own copy of FF7](docs/images/launcher-build.jpg) | ![Settings: aspect ratio, frame-rate counter, renderer (Vulkan or OpenGL ES)](docs/images/launcher-settings.jpg) |
+| ![Building the game on the device from your own copy of FF7](docs/images/launcher-build.jpg) | ![Settings in seven groups, each row with its value; the help line on top explains the one the hand is on](docs/images/launcher-settings.jpg) |
 | **First run: building the game on the device** | **Settings** |
 
 ## Playing
 
 **Recommended device:** 8 GB of RAM or more, with other apps (browser tabs too) closed while you
 play. Heavy mod sets need the most memory, above all on Vulkan. On Mali GPUs (most MediaTek and
-Exynos phones), **OpenGL ES** (**Settings** → **Renderer**) is usually the steadier choice. Rare
+Exynos phones), **OpenGL ES** (**Settings** → **Picture** → **Renderer**) is usually the steadier choice. Rare
 crashes when a battle or scene starts for the first time are most often the phone running low on
 memory while the graphics driver prepares that scene's shaders; once a scene has been seen, they
 are kept on the device and loaded from there.
@@ -227,7 +227,7 @@ Enhanced Stock UI). Those rules, and the option values one mod sets for another 
 also apply in game whatever the list order, as 7th Heaven applies them at launch. Large mods download and unpack on the device; you
 can keep using the launcher meanwhile. You can also add your own `.iro` files or mod folders.
 
-**Frame rate: Settings decides.** Choose it under **Settings > Frame rate** (30 FPS battles, 60 FPS,
+**Frame rate: Settings decides.** Choose it under **Settings > Speed > Frame rate** (30 FPS battles, 60 FPS,
 60 FPS with battles at 30, or 120 FPS). Frame-rate mods such as **60/30 FPS Gameplay** or **60 FPS
 Animations for ChaOS** can stay on, but you don't need them: the game adds the in-between animation
 frames itself at every frame rate. Their own copies of those frames are left out (otherwise every

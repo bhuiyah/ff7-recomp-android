@@ -72,7 +72,7 @@ final class Reports {
     /** What runs the game best (GitHub #90): shown on Game files, Report a problem and after a crash. */
     static final String RECOMMENDED = "Recommended: 8 GB of RAM or more, with other apps (browser tabs too) closed "
             + "while you play. Heavy mod sets need the most memory, above all on Vulkan. On Mali GPUs (most MediaTek "
-            + "and Exynos phones), OpenGL ES (Settings > Renderer) is usually the steadier choice.";
+            + "and Exynos phones), OpenGL ES (Settings > Picture > Renderer) is usually the steadier choice.";
 
     /** When the game's process last crashed or was closed for memory (ms), or 0 when it last ended any other way. */
     static long lastGameCrash(Context c) {

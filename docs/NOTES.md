@@ -1560,3 +1560,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   playable game), and a successful import deletes it, which also frees games already stuck this way.
 - Reproduced and tested on an emulator (android-34): a real app import of a minimal folder (the real ff7_en, 1-byte REQUIRED
   files), `touch` of the mark, 2.0.57 shows "not imported yet" after every import; 2.0.58 imports and goes on to build.
+
+## 2026-12-19: 2.0.59 -- the launcher redesigned (the user: "options are hard to find and traverse ... especially the hotkeys")
+- Same structure as FF8Recomp's and FF9Recomp's: Play, Mods, Saves, Settings, Controls, Game, Help on the right (FF7's menu),
+  a help line at the top, a page's tabs under it (L1 / R1). Settings: Picture, Speed, Game rules, Second screen, Sound and
+  text, Start, Storage, and a search over all of them.
+- Every control is still settingsPage()'s: sections() shows the headings of one group; compactGroup() moves the dim lines and an
+  option's second line into the help line and makes each RadioGroup one row (name, value; A opens the list, each choice with its
+  note). UNNAMED names the lists that had no label. The old page names (catalog, downloads, states, ...) lead to their tabs.
+- Controls > Shortcuts: the engine's combinations (L3 then ..., Select + ...) and, for each action, a button of its own (#149).
+- Released without a Thor test (its wireless debugging was off; the user's call): tried on an emulator without the game.
