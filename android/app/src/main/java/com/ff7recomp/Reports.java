@@ -32,7 +32,7 @@ import java.util.zip.ZipOutputStream;
  *   report.txt   the app version, the device (model, chip, Android, RAM), where the files are,
  *                the launcher's settings, how the game last closed (Android's exit records)
  *   logs/        ff7.log (this run and the one before), build.log, game/FFNx.log, game/APP.LOG,
- *                boosters.txt, env.txt, quickboot.txt, companion.txt, display.txt (the screen's
+ *                boosters.txt, env.txt, quickboot.txt, companion.txt, display.txt, losguard.txt (the screen's
  *                refresh rate while playing), game/FFNx.toml, steam/steam.log (Steam connections), the mod
  *                profile (mods/profile.xml)
  *   java-crash.txt  the last Java crash's backtrace, written by the app as it crashes
@@ -107,7 +107,7 @@ final class Reports {
         try (ZipOutputStream z = new ZipOutputStream(new java.io.FileOutputStream(zip))) {
             put(z, "report.txt", summary(c).getBytes(StandardCharsets.UTF_8));
             for (String p : new String[] { "ff7.log", "ff7.prev.log", "build.log", "boosters.txt", "env.txt", "quickboot.txt",
-                                           "companion.txt", "display.txt", "mods/profile.xml", "game/FFNx.log", "game/APP.LOG", "game/FFNx.toml",
+                                           "companion.txt", "display.txt", "losguard.txt", "mods/profile.xml", "game/FFNx.log", "game/APP.LOG", "game/FFNx.toml",
                                            "steam/steam.log", "steam/steam.prev.log" }) {
                 File f = p.startsWith("mods/") ? new File(Storage.modsRoot(c), p) : new File(root, p);
                 if (f.isFile()) putFile(z, "logs/" + p.replace('/', '_'), f, MAX_LOG);

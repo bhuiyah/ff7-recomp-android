@@ -16,6 +16,7 @@ import android.view.WindowManager;
 public class CompanionHostActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
+        LosGuard.install(this);   // in case this starts the game's process (docs/LOS_GUARD.md)
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         GameActivity.attachCompanionHost(this);
