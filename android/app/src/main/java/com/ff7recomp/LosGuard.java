@@ -1,7 +1,6 @@
 package com.ff7recomp;
 
 import android.content.Context;
-import android.content.pm.ApplicationInfo;
 import android.util.Log;
 
 import java.io.File;
@@ -27,13 +26,15 @@ import java.util.ArrayList;
  * it is mapped over them; nothing reads them, and its header lies below 0x00400000.
  *
  * files/env.txt (pushed with adb), read here: FF7_LOS_GUARD=0 leaves the guard out (to compare);
- * FF7_TEST_LOS_FILL_MB=N (debuggable builds only) takes N MB of large arrays 15 s after the game
- * starts and reports how many landed inside the exe.
+ * FF7_TEST_LOS_FILL_MB=N takes N MB of large arrays 15 s after the game
+ * starts and reports how many landed inside the exe. FF7_TEST_LOS_AT_BOTTOM=1: for a device whose LOS
+ * is elsewhere, the checks pretend the exe sits 0x3F0000 above the LOS's start, where it lies when the
+ * LOS starts at 0x10000 (#155's and #158's Thors), so the guard and the fill can be tried there.
  */
 final class LosGuard {
     private static final String TAG = "FF7LosGuard";
     /** ff7_en.exe 1.02: mapped at 0x00400000, span 0xB6F000 (ff7.log "[pe] ... mapped at"). */
-    static final long EXE_LO = 0x00400000L, EXE_HI = 0x00F6F000L;
+    static long EXE_LO = 0x00400000L, EXE_HI = 0x00F6F000L;
     /** The guard: from the LOS's current top (at most EXE_LO when it matters) past EXE_HI, rounded up. */
     private static final int GUARD_BYTES = 0x01000000;
 
@@ -64,6 +65,11 @@ final class LosGuard {
         String env = readSmall(new File(Storage.root(ctx), "env.txt"));
         long[] los = losRange();
         losText = los == null ? "none" : hex(los[0]) + "-" + hex(los[1]);
+        if (los != null && env.contains("FF7_TEST_LOS_AT_BOTTOM=1")) {
+            EXE_LO = los[0] + 0x3F0000L;
+            EXE_HI = EXE_LO + 0xB6F000L;
+            losText += ", test: exe taken as at the LOS's bottom";
+        }
         if (env.contains("FF7_LOS_GUARD=0")) {
             status = "off (FF7_LOS_GUARD=0 in env.txt)";
         } else if (los == null || los[1] <= EXE_LO || los[0] >= EXE_HI) {
@@ -92,8 +98,7 @@ final class LosGuard {
 
     /** FF7_TEST_LOS_FILL_MB=N in env.txt, debuggable builds: the stress test of docs/LOS_GUARD.md §4.2. */
     static void scheduleTestFill(Context ctx, android.os.Handler h) {
-        if ((ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) return;
-        String env = readSmall(new File(Storage.root(ctx), "env.txt"));
+        String env = readSmall(new File(Storage.root(ctx), "env.txt"));   // env.txt is only written with adb
         int i = env.indexOf("FF7_TEST_LOS_FILL_MB=");
         if (i < 0) return;
         int mb = 0;
@@ -119,9 +124,8 @@ final class LosGuard {
             String line = "test fill " + fill.size() / 4 + " MB: " + inside + " of " + known + " arrays inside the exe range";
             Log.w(TAG, line);
             write(app, line, true);
-            synchronized (fill) {   // what DsView's pixels would do to the game's data
-                for (byte[] a : fill) java.util.Arrays.fill(a, (byte) 0x55);
-            }
+            // (debuggable builds wrote 0x55 over them here, as DsView's pixels would over the game; not
+            // in a release build, which is also what a test with FF7_TEST_LOS_AT_BOTTOM runs on)
         }, 15000);
     }
 

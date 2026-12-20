@@ -1570,3 +1570,20 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   note). UNNAMED names the lists that had no label. The old page names (catalog, downloads, states, ...) lead to their tabs.
 - Controls > Shortcuts: the engine's combinations (L3 then ..., Select + ...) and, for each action, a button of its own (#149).
 - Released without a Thor test (its wireless debugging was off; the user's call): tried on an emulator without the game.
+
+## 2026-12-20: 2.0.61 -- the game's memory kept clear of Android's large objects (#155, #158, PR #157); #149, #152, #153
+- #158 / PR #157 (btquan): ART's free-list large object space can surround ff7_en.exe, which is mapped MAP_FIXED at 0x400000.
+  #155's tombstone (gritr6-art, Thor, 0 mods) shows it: LOS 0x10000-0x400000 and 0xF6F000-0x30010000, the exe in the gap.
+  About 3.9 MB of large arrays below the exe, then ART places Java arrays inside it: #155's jump table at 0x41A7C7 read 0 / 0xFF,
+  #158's DsView arrays read length 0. LosGuard.java holds one 16 MB byte[] from the LOS's top before the exe is mapped.
+- Thor: its LOS was at 0x75EAC000 this boot ("not needed"), so the bug could not happen there. FF7_TEST_LOS_AT_BOTTOM=1 (new) makes
+  the guard and FF7_TEST_LOS_FILL_MB=48 treat the LOS's bottom + 0x3F0000 as the exe: guard on "ok", 0 of 192 arrays inside;
+  FF7_LOS_GUARD=0: 13 of 192 inside. The fill test runs in release builds now (env.txt is adb-only) and no longer writes 0x55.
+- The parked #149/#152/#153 work (2.0.59 drafts), rebased onto the redesign: Speed button 3x on/off; Controls > Shortcuts gets
+  "Second screen: DS view or panels" and "A note when one is used" (both were only in the old settings page); "Close the app too"
+  carries its explanation on its second line so the help line picks it up.
+- Settings' tab strip scrolls and keeps the open tab in view; the search box has a fixed width. On the Thor Start, Storage and the
+  search box were off the right edge.
+- Thor: 3x on/off (badge 3x, then off), R3 hotkey -> DS view <-> panels and back, Quick Launch + Close the app too -> Leave -> the
+  app is gone from the screen and recents, New Game at Original fps to the platform. Hotkey dialogs ignore adb-injected keys
+  (set them with SET hotkeys). Not tried: the hotkey note off, the crash path of Close the app too.

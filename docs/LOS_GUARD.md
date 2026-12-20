@@ -81,7 +81,7 @@ only allocating less (any future large array brings it back); moving the exe (wi
 `files/env.txt` (pushed with adb) switches, read in Java:
 
 - `FF7_LOS_GUARD=0`: no guard, to compare on the same APK.
-- `FF7_TEST_LOS_FILL_MB=N`, debuggable builds only: 15 s after `nativeStart` the game's process takes
+- `FF7_TEST_LOS_FILL_MB=N`: 15 s after `nativeStart` the game's process takes
   N MB of `byte[256 KB]`, appends to `losguard.txt` how many landed in `[0x400000, 0xF6F000)`, then
   fills them with `0x55` (as DsView's pixels would write over the game).
 

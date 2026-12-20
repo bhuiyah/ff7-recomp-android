@@ -2528,13 +2528,14 @@ public class LauncherActivity extends Activity {
         col.addView(text("From the next time you open the app. Hold Select+Start in the game and choose Leave to get "
                 + "to this launcher; it doesn't start the game again until the app is opened anew.", 14, DIM));
         CheckBox ca = new CheckBox(this);   // GitHub #153
-        ca.setText("Close the app too when you leave a game started by Quick Launch or a home shortcut");
+        // its explanation on its second line: the help line takes it from there (compactGroup)
+        ca.setText("Close the app too when you leave a game started by Quick Launch or a home shortcut\n"
+                + "Like a game of its own: leaving goes back to your home screen, not to this launcher.");
         ca.setTextSize(16);
         ca.setTextColor(TEXT);
         ca.setChecked(prefs.getBoolean("close_after_game", false));
         ca.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("close_after_game", on).apply());
         col.addView(ca);
-        col.addView(text("Like a game of its own: leaving or quitting goes back to your home screen, not to this launcher.", 14, DIM));
         col.addView(space(16));
         col.addView(text("In game: press Start during a movie to skip it. Select+L1 / Select+R1 save and load the game's whole state, "
                 + "Select+Left / Right change the slot. Hold Select+Start to leave the game.", 14, DIM));
@@ -5029,7 +5030,18 @@ public class LauncherActivity extends Activity {
         if (names == null || names.length < 2) { tabBar.setVisibility(View.GONE); return; }
         tabBar.setVisibility(View.VISIBLE);
         tabBar.setPadding(dp(8), 0, dp(8), dp(smallScreen ? 2 : 6));
-        tabBar.addView(text("L1", smallScreen ? 11 : 13, DIM));
+        // the tabs scroll in a strip of their own, which always shows the one open: Settings' seven
+        // and its search box ran past the edge on a 1920-pixel screen, and Start, Storage and the
+        // search box could not be seen
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.setFillViewport(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        strip.addView(row);
+        tabBar.addView(strip, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        row.addView(text("L1", smallScreen ? 11 : 13, DIM));
+        View shown = null;
         for (int i = 0; i < names.length; i++) {
             final int t = i;
             String label = names[i].equals("Downloads") && n > 0 ? "Downloads (" + n + ")" : names[i];
@@ -5040,9 +5052,16 @@ public class LauncherActivity extends Activity {
             }
             b.setPadding(dp(smallScreen ? 8 : 12), dp(4), dp(smallScreen ? 8 : 12), dp(4));
             b.setOnClickListener(v -> { sound(Sfx.CURSOR); search = ""; showTab(page, t); });
-            tabBar.addView(b);
+            row.addView(b);
+            if (i == cur) shown = b;
         }
-        tabBar.addView(text("R1", smallScreen ? 11 : 13, DIM));
+        row.addView(text("R1", smallScreen ? 11 : 13, DIM));
+        final View open = shown;
+        if (open != null) strip.post(() -> {
+            int left = open.getLeft() - dp(40), right = open.getRight() + dp(40);
+            if (left < strip.getScrollX()) strip.scrollTo(Math.max(0, left), 0);
+            else if (right > strip.getScrollX() + strip.getWidth()) strip.scrollTo(right - strip.getWidth(), 0);
+        });
         if ("settings".equals(page)) {
             EditText q = new EditText(this);
             q.setHint("Search settings");
@@ -5055,7 +5074,7 @@ public class LauncherActivity extends Activity {
                 @Override public void afterTextChanged(android.text.Editable e) { search = e.toString().trim(); refresh(); }
             });
             helps.put(q, "Type part of a setting's name: every group is searched.");
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(smallScreen ? 130 : 190), ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.setMarginStart(dp(12));
             tabBar.addView(q, lp);
             theme(q);
@@ -5410,10 +5429,17 @@ public class LauncherActivity extends Activity {
                             if (w < 4) { prefs.edit().putInt("panel_key", w).apply(); refresh(); }
                             else askHotkey(Hotkeys.PANELS, "Open or close the panels", this::refresh);
                         }).setNegativeButton("Cancel", null).show())));
+        Integer dsOwn = Hotkeys.keyOf(keys, Hotkeys.DSVIEW);   // #152
+        col.addView(valueRow("Second screen: DS view or panels", dsOwn == null ? "none" : Hotkeys.keyName(dsOwn),
+                "Switches the second screen between the DS view and the panels while you play. " + own,
+                v -> askHotkey(Hotkeys.DSVIEW, "Second screen: DS view or panels", this::refresh)));
         col.addView(valueRow("Skip a movie", "Start", null, null));
         col.addView(valueRow("Leave the game", "Hold Select + Start", "Back to this launcher.", null));
         col.addView(subHeading("Buttons of their own"));
         col.addView(valueRow("Remove them all", "", "Every action back to its combination only.", v -> { prefs.edit().remove("hotkeys").apply(); refresh(); }));
+        boolean note = prefs.getBoolean("hotkey_note", true);   // #149: the speed badge already says it
+        col.addView(valueRow("A note when one is used", note ? "on" : "off", "A short message in the game, such as \"Random battles off\".",
+                v -> { prefs.edit().putBoolean("hotkey_note", !note).apply(); refresh(); }));
         return scroll(col);
     }
 
