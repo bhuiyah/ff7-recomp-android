@@ -1129,6 +1129,10 @@ public class CompanionView extends View {
         final float T = (android.os.SystemClock.uptimeMillis() % 1000000) / 1000f;
         JSONObject live = state.optJSONObject("map");
         JSONArray p = live != null && live.optInt("rev") == area.rev ? live.optJSONArray("p") : null;
+        // the height group the player is on (levels: see AreaMap); kept while the menu is open
+        if (p != null && live.has("lv")) { meGroup = area.groupOf(live.optInt("lv")); meRev = area.rev; }
+        else if (meRev != area.rev) meGroup = -1;
+        final int me = area.groups > 1 ? meGroup : -1;
         // a new area: framing eases over from the last one, the trail starts again
         RectF want = new RectF(area.bounds);
         float mx = Math.max(want.width(), 600) * 0.06f + 60, mz = Math.max(want.height(), 600) * 0.06f + 60;
@@ -1169,16 +1173,22 @@ public class CompanionView extends View {
         c.save();
         c.translate(ox, oz);
         c.scale(sc, -sc);
-        fill.setColor(Color.argb((int) (120 * fade), 70, 120, 220));
-        c.drawPath(area.floor, fill);
-        stroke.setColor(Color.argb((int) (40 * fade), 160, 200, 255));
-        stroke.setStrokeWidth(1 * u / sc);
-        c.drawPath(area.floor, stroke);
-        stroke.setColor(Color.argb((int) (230 * fade), 220, 220, 240));
-        stroke.setStrokeWidth(3.2f * u / sc);
-        stroke.setStrokeCap(Paint.Cap.ROUND);
-        c.drawPath(area.walls, stroke);
-        stroke.setStrokeCap(Paint.Cap.BUTT);
+        // levels: floors above and below yours faint and under it, yours as always
+        for (int pass = 0; pass < 2; pass++) for (int g = 0; g < area.floors.size(); g++) {
+            boolean mine = me < 0 || g == me;
+            if (mine != (pass == 1)) continue;
+            float lk = mine ? 1 : 0.38f;
+            fill.setColor(Color.argb((int) (120 * fade * (mine ? 1 : 0.7f)), (int) (70 * lk), (int) (120 * lk), (int) (220 * lk)));
+            c.drawPath(area.floors.get(g), fill);
+            stroke.setColor(Color.argb((int) (40 * fade * lk), 160, 200, 255));
+            stroke.setStrokeWidth(1 * u / sc);
+            c.drawPath(area.floors.get(g), stroke);
+            stroke.setColor(Color.argb((int) (230 * fade * (mine ? 1 : 0.35f)), 220, 220, 240));
+            stroke.setStrokeWidth((mine ? 3.2f : 2f) * u / sc);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            c.drawPath(area.wallsOf.get(g), stroke);
+            stroke.setStrokeCap(Paint.Cap.BUTT);
+        }
         c.restore();
 
         // the trail
@@ -1258,9 +1268,10 @@ public class CompanionView extends View {
                 fill.setColor(Color.argb((int) (240 * fade), 245, 200, 74));
                 c.drawRoundRect(b, 5 * u, 5 * u, fill);
             }
+            int way = me < 0 ? 0 : area.above(m.group, me);      // up a level, or down
             if (!m.label.isEmpty()) {
                 String lab = "→ " + m.label;
-                float tw = measure(lab, 24 * u);
+                float tw = measure(lab, 24 * u) + (way != 0 ? 22 * u : 0);
                 float lx = Math.max(v.left + 6 * u, Math.min(v.right - tw - 6 * u, b.centerX() - tw / 2));
                 float ly = b.top - 14 * u < v.top + 26 * u ? b.bottom + 30 * u : b.top - 14 * u;
                 RectF lr = new RectF(lx - 8 * u, ly - 24 * u, lx + tw + 8 * u, ly + 8 * u);
@@ -1272,8 +1283,9 @@ public class CompanionView extends View {
                 fill.setColor(0xB0101830);
                 r.set(lx - 8 * u, ly - 24 * u, lx + tw + 8 * u, ly + 8 * u);
                 c.drawRoundRect(r, 8 * u, 8 * u, fill);
+                if (way != 0) { drawStep(c, lx + 8 * u, ly - 8 * u, u, way > 0); lx += 22 * u; }
                 label(c, lab, lx, ly, 24 * u, 0xFFFFE6A0, Paint.Align.LEFT);
-            }
+            } else if (way != 0) drawStep(c, b.centerX(), b.top - 14 * u, u, way > 0);
         }
         // things to look at (small pale dots), items, hidden finds (a glowing gold dot) and save
         // points: marks only, no names (as the FF9 port, the user's choice)
@@ -1281,18 +1293,22 @@ public class CompanionView extends View {
         for (AreaMap.Mark m : area.marks) {
             if (m.kind != 11 || off.contains(m.index)) continue;
             float X = ox + m.x * sc, Y = oz - m.z * sc;
-            fill.setColor(Color.argb((int) (255 * fade), 26, 32, 56));
+            float fa = me >= 0 && m.group >= 0 && m.group != me ? fade * 0.4f : fade;
+            fill.setColor(Color.argb((int) (255 * fa), 26, 32, 56));
             c.drawCircle(X, Y, 6.5f * u, fill);
-            fill.setColor(Color.argb((int) (230 * fade), 232, 238, 255));
+            fill.setColor(Color.argb((int) (230 * fa), 232, 238, 255));
             c.drawCircle(X, Y, 4.5f * u, fill);
         }
         for (AreaMap.Mark m : area.marks) {
-            if ((m.kind < 5 || m.kind > 7) && m.kind != 10 || off.contains(m.index)) continue;
+            if ((m.kind < 5 || m.kind > 7) && m.kind != 10 && m.kind != 12 || off.contains(m.index)) continue;
             float X = ox + m.x * sc, Y = oz - m.z * sc;
-            if (m.kind == 7) drawSaveIcon(c, X, Y, u, T, fade);
-            else if (m.kind == 10) { drawFindIcon(c, X, Y, u, T + m.index, fade); finds = true; }
-            else if (open.contains(m.index)) drawOpenedIcon(c, X, Y, u, fade);
-            else drawItemIcon(c, X, Y, u, m.kind == 6 ? 0 : m.sub, fade);
+            boolean elsewhere = me >= 0 && m.group >= 0 && m.group != me;   // on another level
+            float fa = elsewhere ? fade * 0.4f : fade;
+            if (m.kind == 12) { if (!elsewhere) drawLadderIcon(c, X, Y, u, m.sub, fa); }
+            else if (m.kind == 7) drawSaveIcon(c, X, Y, u, T, fa);
+            else if (m.kind == 10) { drawFindIcon(c, X, Y, u, T + m.index, fa); finds = true; }
+            else if (open.contains(m.index)) drawOpenedIcon(c, X, Y, u, fa);
+            else drawItemIcon(c, X, Y, u, m.kind == 6 ? 0 : m.sub, fa);
         }
         // the player: facing cone, pulsing ring, arrow
         if (pSeen) {
@@ -1369,6 +1385,35 @@ public class CompanionView extends View {
             label(c, "Hidden", lx + 24 * u, ly, 22 * u, LIGHT, Paint.Align.LEFT);
         }
         postInvalidateOnAnimation();
+    }
+
+    private int meGroup = -1, meRev;
+
+    /** A small yellow arrowhead: up a level (or down). */
+    private void drawStep(Canvas c, float x, float y, float u, boolean up) {
+        mapPath.reset();
+        float h = up ? -7 * u : 7 * u;
+        mapPath.moveTo(x, y + h); mapPath.lineTo(x + 8 * u, y - h); mapPath.lineTo(x - 8 * u, y - h); mapPath.close();
+        fill.setShader(null);
+        fill.setColor(0xFFFFE85A);
+        c.drawPath(mapPath, fill);
+        stroke.setStrokeWidth(1.5f * u);
+        stroke.setColor(0xFF281C00);
+        c.drawPath(mapPath, stroke);
+    }
+
+    /** A ladder's end: gold rails and rungs, with the way it goes (sub 1 up, 2 down). */
+    private void drawLadderIcon(Canvas c, float X, float Y, float u, int way, float alpha) {
+        int al = (int) (255 * alpha);
+        fill.setShader(null);
+        fill.setColor(Color.argb(al, 60, 40, 8));
+        r.set(X - 10 * u, Y - 14 * u, X + 10 * u, Y + 14 * u);
+        c.drawRoundRect(r, 4 * u, 4 * u, fill);
+        fill.setColor(Color.argb(al, 245, 200, 74));
+        c.drawRect(X - 7 * u, Y - 12 * u, X - 4 * u, Y + 12 * u, fill);
+        c.drawRect(X + 4 * u, Y - 12 * u, X + 7 * u, Y + 12 * u, fill);
+        for (int k = -1; k <= 2; k++) c.drawRect(X - 5 * u, Y + (k * 7 - 4) * u, X + 5 * u, Y + (k * 7 - 2) * u, fill);
+        if (way != 0) drawStep(c, X, way == 1 ? Y - 24 * u : Y + 24 * u, u, way == 1);
     }
 
     private static boolean hits(RectF r, List<RectF> others) {

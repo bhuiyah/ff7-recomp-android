@@ -76,6 +76,8 @@ and I would rather you know before you install it.
   after where they lead, items, materia and save points, the other people, and you with the way
   you face and a trail of where you walked. Each map is made on the device from the field the game
   has just loaded, and turned so that up on the map is into the screen.
+  Where a place has floors on different levels (a ladder up, a walkway below), the floor you are on is
+  drawn as usual and the others faint; ladders are marked, and an exit on another level has an arrow up or down.
   **Settings** → **Second screen** → **Use the second screen** off leaves the bottom screen to other apps
   (a guide, a browser).
 - **DS view** (the default; Settings > Second screen > Second screen style goes back to the panels): the second screen drawn as FF7's own menu, one big thing at a time.

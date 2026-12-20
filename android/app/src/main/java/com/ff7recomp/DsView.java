@@ -33,7 +33,8 @@ import java.util.Set;
 final class DsView {
     static final int W = 414, H = 360;
     private static final int WHITE = 0xFFFFFF, TEAL = 0x40DCE2, YELLOW = 0xFFE85A, GOLD = 0xFFD65A, GREY = 0x8A92AE, SOFT = 0xAAB0C4, RED = 0xFF6054,
-            FLOOR = 0x3468B2, EDGE = 0x96BAE8, MARK = 0xEC2C24, LIT = 0x2C4CB0;
+            FLOOR = 0x3468B2, EDGE = 0x96BAE8, MARK = 0xEC2C24, LIT = 0x2C4CB0,
+            FAINT = 0x1A3866, FAINT_EDGE = 0x46628C;          // a floor on another level
 
     private static final int HOME = 0, MATERIA = 1, ITEMS = 2, KEYS = 3, MISSABLE = 4, RECORDS = 5, WORLD = 6, MORE = 7;
     private static final int K_PAGE = 200, K_MEMBER = 201, K_SLOT = 202, K_GUIDE = 203, K_CMD = 204, K_MENU = 205, K_WORLD = 206, K_ENEMY = 207;
@@ -347,10 +348,12 @@ final class DsView {
         String name = "";
         boolean crowded;                 // a name has no free place
         byte[] m;                        // 1 floor, 2 its edge
+        byte[][] mg;                     // the same for each height group (more than one: levels)
         float sc, ox, oz;                // map units to dots
         final List<float[]> exits = new ArrayList<>();        // x, y
         final List<String> names = new ArrayList<>();          // each one's name, "" when another says it
         final List<int[]> at = new ArrayList<>();              // where the name stands
+        final List<Integer> exitGroup = new ArrayList<>();     // each exit's height group
         float x(float x) { return ox + x * sc; }
         float y(float z) { return oz - z * sc; }
     }
@@ -434,6 +437,35 @@ final class DsView {
         q.ox = (r[best][0] + r[best][2]) / 2 - b.centerX() * q.sc;
         q.oz = (r[best][1] + r[best][3]) / 2 + b.centerY() * q.sc;
 
+        for (AreaMap.Mark e : a.marks) if (e.kind == 8 || e.kind == 4) {
+            q.exits.add(new float[] { q.x(e.kind == 8 ? (e.x + e.w) / 2 : e.x + e.w / 2), q.y(e.kind == 8 ? (e.z + e.d) / 2 : e.z + e.d / 2) });
+            q.names.add(shorter(e.label, name));              // what the place's own name says already is dropped
+            q.exitGroup.add(e.group);
+        }
+        q.m = floorMask(floorDots(a.polys, q, h), q, h, null);
+        if (a.groups > 1) {                                   // levels: each group on its own
+            boolean[][] raw = new boolean[a.groups][];
+            for (int g = 0; g < a.groups; g++) {
+                List<float[]> mine = new ArrayList<>();
+                for (int i = 0; i < a.polys.size(); i++) if (a.polyGroup.get(i) == g) mine.add(a.polys.get(i));
+                raw[g] = floorDots(mine, q, h);
+            }
+            q.mg = new byte[a.groups][];
+            for (int g = 0; g < a.groups; g++) {
+                boolean[] others = new boolean[W * h];       // a gap with another level's floor in it stays a gap
+                for (int k = 0; k < a.groups; k++) if (k != g) for (int i = 0; i < others.length; i++) others[i] |= raw[k][i];
+                q.mg[g] = floorMask(raw[g].clone(), q, h, others);
+            }
+        }
+        // neighbours to one place share its name
+        for (int i = 0; i < q.names.size(); i++) for (int j = 0; j < i; j++)
+            if (q.names.get(i).equals(q.names.get(j)) && Math.hypot(q.exits.get(i)[0] - q.exits.get(j)[0], q.exits.get(i)[1] - q.exits.get(j)[1]) < 60) { q.names.set(i, ""); break; }
+        names(a, q);
+        return q;
+    }
+
+    /** A floor as dots: 3 x 3 to a dot, small gaps closed. */
+    private boolean[] floorDots(List<float[]> polys, Plan q, int h) {
         // the floor, 3 x 3 to a dot; gaps of a few dots close (grow, then shrink)
         final int S = 3, w3 = W * S, h3 = h * S;
         Bitmap t = Bitmap.createBitmap(w3, h3, Bitmap.Config.ARGB_8888);
@@ -443,7 +475,7 @@ final class DsView {
         f.setStyle(Paint.Style.FILL_AND_STROKE);
         f.setStrokeWidth(1);
         Path path = new Path();
-        for (float[] e : a.polys) {
+        for (float[] e : polys) {
             path.rewind();
             for (int j = 0; j + 1 < e.length; j += 2) {
                 float x = q.x(e[j]) * S, y = q.y(e[j + 1]) * S;
@@ -464,10 +496,11 @@ final class DsView {
             for (int k = 0; k < 9; k++) if (g[(y * 3 + k / 3) * w3 + x * 3 + k % 3]) n++;
             m[y * W + x] = n >= 4;
         }
-        for (AreaMap.Mark e : a.marks) if (e.kind == 8 || e.kind == 4) {
-            q.exits.add(new float[] { q.x(e.kind == 8 ? (e.x + e.w) / 2 : e.x + e.w / 2), q.y(e.kind == 8 ? (e.z + e.d) / 2 : e.z + e.d / 2) });
-            q.names.add(shorter(e.label, name));              // what the place's own name says already is dropped
-        }
+        return m;
+    }
+
+    /** The floor's dots (1 floor, 2 its edge), furniture filled in, but not over another level (avoid). */
+    private byte[] floorMask(boolean[] m, Plan q, int h, boolean[] avoid) {
         // holes: desks and shelves are filled in (up to about 340 x 340 units), houses with a door in them stay
         int limit = (int) (120000 * q.sc * q.sc);
         boolean[] seen = m.clone();
@@ -490,20 +523,17 @@ final class DsView {
             }
             if (outside || end >= limit) continue;
             boolean door = false;
+            if (avoid != null) for (int k = 0; k < end && !door; k++) if (avoid[st[k]]) door = true;
             if (end > 60) for (float[] e : q.exits) for (int k = 0; k < end && !door; k += 3) if (Math.hypot(st[k] % W - e[0], st[k] / W - e[1]) < 8) door = true;
             if (!door) for (int k = 0; k < end; k++) m[st[k]] = true;
         }
-        q.m = new byte[W * h];
+        byte[] out = new byte[W * h];
         for (int y = 0; y < h; y++) for (int x = 0; x < W; x++) {
             int i = y * W + x;
-            if (m[i]) q.m[i] = 1;
-            else if (x > 0 && m[i - 1] || x < W - 1 && m[i + 1] || y > 0 && m[i - W] || y < h - 1 && m[i + W]) q.m[i] = 2;
+            if (m[i]) out[i] = 1;
+            else if (x > 0 && m[i - 1] || x < W - 1 && m[i + 1] || y > 0 && m[i - W] || y < h - 1 && m[i + W]) out[i] = 2;
         }
-        // neighbours to one place share its name
-        for (int i = 0; i < q.names.size(); i++) for (int j = 0; j < i; j++)
-            if (q.names.get(i).equals(q.names.get(j)) && Math.hypot(q.exits.get(i)[0] - q.exits.get(j)[0], q.exits.get(i)[1] - q.exits.get(j)[1]) < 60) { q.names.set(i, ""); break; }
-        names(a, q);
-        return q;
+        return out;
     }
 
     /** "Shinra Bldg. 65f." in "Shinra Building, 64F" is "65F". */
@@ -542,7 +572,7 @@ final class DsView {
         List<int[]> busy = new ArrayList<>();
         busy.add(new int[] { 0, 0, Math.min(300, wide(q.name) + 20), 36 });
         busy.add(new int[] { 305, 0, W, 36 });
-        for (AreaMap.Mark e : a.marks) if (e.kind == 5 || e.kind == 6 || e.kind == 7 || e.kind == 10) {
+        for (AreaMap.Mark e : a.marks) if (e.kind == 5 || e.kind == 6 || e.kind == 7 || e.kind == 10 || e.kind == 12) {
             int x = (int) q.x(e.x), y = (int) q.y(e.z);
             busy.add(new int[] { x - 7, y - 8, x + 7, y + 8 });
         }
@@ -587,10 +617,26 @@ final class DsView {
     private int pRev, pDeg, goneRev;
     private final Set<Integer> gone = new HashSet<>();
 
+    private int meGroup = -1, meRev;                   // the height group the player is on (kept while the menu is open)
+
     private void map(AreaMap a, Plan q) {
-        for (int i = 0; i < q.m.length; i++) if (q.m[i] != 0) p[i] = 0xFF000000 | (q.m[i] == 1 ? FLOOR : EDGE);
         JSONObject live = s.optJSONObject("map");
         boolean now = live != null && live.optInt("rev") == a.rev;
+        if (now && live.has("lv")) { meGroup = a.groupOf(live.optInt("lv")); meRev = a.rev; }
+        else if (meRev != a.rev) meGroup = -1;
+        final int me = q.mg != null ? meGroup : -1;
+        if (me < 0) {
+            for (int i = 0; i < q.m.length; i++) if (q.m[i] != 0) p[i] = 0xFF000000 | (q.m[i] == 1 ? FLOOR : EDGE);
+        } else {
+            // levels: the floor you are on as always; floors above and below it faint, under it
+            for (int g = 0; g < q.mg.length; g++) {
+                if (g == me) continue;
+                byte[] m = q.mg[g];
+                for (int i = 0; i < m.length; i++) if (m[i] != 0) p[i] = 0xFF000000 | (m[i] == 1 ? FAINT : FAINT_EDGE);
+            }
+            byte[] m = q.mg[me];
+            for (int i = 0; i < m.length; i++) if (m[i] != 0) p[i] = 0xFF000000 | (m[i] == 1 ? FLOOR : EDGE);
+        }
         if (now || goneRev != a.rev) { gone.clear(); goneRev = a.rev; }   // the game's menu is open: as it was
         for (String k : new String[] { "off", "open" }) {       // taken, or not there yet; a chest already opened
             JSONArray o = now ? live.optJSONArray(k) : null;
@@ -599,11 +645,18 @@ final class DsView {
         for (AreaMap.Mark m : a.marks) {
             if (gone.contains(m.index)) continue;
             int x = (int) q.x(m.x), y = (int) q.y(m.z);
-            if (m.kind == 7) crystal(x, y);
-            else if (m.kind == 5 && m.sub == 1) put(art.orbSmall[3], x - art.orbSmall[3].w / 2, y - art.orbSmall[3].h / 2, 1);
-            else if (m.kind == 5 || m.kind == 6 || m.kind == 10) put(art.bag, x - 8, y - 8, 1);
+            float k = me >= 0 && m.group >= 0 && m.group != me ? 0.45f : 1;     // on another level
+            if (m.kind == 7) crystal(x, y, k);
+            else if (m.kind == 5 && m.sub == 1) put(art.orbSmall[3], x - art.orbSmall[3].w / 2, y - art.orbSmall[3].h / 2, k);
+            else if (m.kind == 5 || m.kind == 6 || m.kind == 10) put(art.bag, x - 8, y - 8, k);
+            else if (m.kind == 12 && (me < 0 || m.group == me)) ladder(x, y, m.sub);
         }
-        for (float[] e : q.exits) mark((int) e[0], (int) e[1]);
+        for (int i = 0; i < q.exits.size(); i++) {
+            int x = (int) q.exits.get(i)[0], y = (int) q.exits.get(i)[1];
+            mark(x, y);
+            int way = me < 0 ? 0 : a.above(q.exitGroup.get(i), me);
+            if (way != 0) step(x, y - 10, way > 0);           // up a level, or down
+        }
         for (int i = 0; i < q.exits.size(); i++) if (q.at.get(i) != null) write(art.small, q.at.get(i)[0], q.at.get(i)[1] + 1, q.names.get(i), WHITE, true);
         JSONArray pl = now ? live.optJSONArray("p") : null;
         if (pl == null) {                                       // the game's menu is open: where you were
@@ -620,8 +673,18 @@ final class DsView {
 
     /** The red arrow the game itself puts over a way out (Select shows it). */
     private void mark(int x, int y) { for (int r = 0; r < 6; r++) for (int i = r - 5; i <= 5 - r; i++) dot(x + i, y - 6 + r, i < 1 ? MARK : times(MARK, 0.72f)); }
-    private void crystal(int x, int y) {
-        for (int r = -7; r <= 7; r++) { int w = (int) ((7 - Math.abs(r)) * 0.6f); for (int i = -w; i <= w; i++) dot(x + i, y + r, Math.abs(i) == w ? WHITE : 0x6EE6FF); }
+    private void crystal(int x, int y, float k) {
+        for (int r = -7; r <= 7; r++) { int w = (int) ((7 - Math.abs(r)) * 0.6f); for (int i = -w; i <= w; i++) dot(x + i, y + r, times(Math.abs(i) == w ? WHITE : 0x6EE6FF, k)); }
+    }
+    /** A ladder's end: two gold rails and rungs; its arrow the way it goes (sub 1 up, 2 down). */
+    private void ladder(int x, int y, int way) {
+        for (int r = -6; r <= 6; r++) { dot(x - 3, y + r, GOLD); dot(x + 3, y + r, GOLD); dot(x - 4, y + r, 0x3C2808); dot(x + 4, y + r, 0x3C2808); }
+        for (int r = -5; r <= 5; r += 3) for (int i = -2; i <= 2; i++) dot(x + i, y + r, GOLD);
+        if (way != 0) step(x, way == 1 ? y - 9 : y + 12, way == 1);
+    }
+    /** A small yellow arrowhead: a way up (or down) a level. */
+    private void step(int x, int y, boolean up) {
+        for (int r = 0; r < 4; r++) for (int i = -r; i <= r; i++) dot(x + i, up ? y - 3 + r : y - r, r == 3 || Math.abs(i) == r ? 0x281C00 : YELLOW);
     }
     /** You: a red dot in a white ring, its tip the way you face (0 up, clockwise; NaN: not known). */
     private void you(int x, int y, double a) {

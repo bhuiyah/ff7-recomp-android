@@ -1587,3 +1587,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Thor: 3x on/off (badge 3x, then off), R3 hotkey -> DS view <-> panels and back, Quick Launch + Close the app too -> Leave -> the
   app is gone from the screen and recents, New Game at Original fps to the platform. Hotkey dialogs ignore adb-injected keys
   (set them with SET hotkeys). Not tried: the hotkey note off, the crash path of Close the app too.
+
+## 2026-12-20: levels on the area map (the user: an exit up a ladder looked a step away)
+- Mako Reactor 1 (nmkin_4): the walkmesh is three pieces that share no edge: the save point's floor (z -185), an
+  upper ring (z 640..874, the exit to nmkin_3) and a 2-triangle landing (z 1213). Seen from above the ring lies
+  beside the save point, one ladder up. Up is +z (the user climbs up to that exit; the camera's down row has z < 0).
+- areamap.cpp: a level = a piece of the walkmesh (triangles joined through the access table), with its z range.
+  Geometry gains "lv" (each shape's level, -1 none) and "levels" ([zlow, zhigh]); kind 12 = a ladder's end, from
+  each LADER's destination (x, y, z, triangle; sub 1 up from here, 2 down, by the nearest end on another level).
+  Shapes get their level from the triangle (XYZI's I, LADER's), else the nearest triangle by plan distance and
+  4 x the height difference (gateways and lines carry a z). Live: "lv" = the player's triangle (+0x78 of the
+  field model, field_event_data.field_triangle_id).
+- View (option B of the mock-ups, the user's choice): levels whose height ranges overlap (120 units to spare) are
+  one group; the player's group is drawn as before, the others faint under it; items on another level faint;
+  ladder ends only on yours; an exit on another level gets a yellow arrowhead (up or down). DS view: one floor
+  mask per group (furniture fill does not cover another level's floor); panels: a Path per group.
