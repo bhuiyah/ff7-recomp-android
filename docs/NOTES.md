@@ -1623,3 +1623,16 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   Change / Defend as centred blocks; Item, E.Skill and Summon one a row ("Phoenix Down" had fallen to the small letters).
 - Thor: the same presses in the Limit and Item lists, then the rewards screen (still, one press one row) and the field (Cloud
   stands); the fight resumed fresh and reloaded; commands, targets, Magic, Item, Limit. Not seen: E.Skill, Summon, 2+ command columns.
+
+## 2026-12-21: 2.0.65 -- only learned Limits; the map marks where the story goes on
+- The battle record's Limit list (rec +0xAC) holds every Limit of the member's level, learned or not: Barret at the start showed Mindblow.
+  battle_menu.cpp asks the savemap (character +0x22, three bits a level). The byte after the list (+0xB2) is not their number.
+- areamap kind 13, "a scene of the story waits here", yellow marker on both maps, only while it would play (scene_waits follows the
+  script's own tests on the live savemap): (a) lines walked over that take the controls or move the Game Moment; (b) a floor tile:
+  GETAI (0xB9) into a temporary, compared with a tile, then a script that moves the Game Moment (nmkin_5, smkin_5, md1stin, md1_1).
+  Left out: scenes that play to the end of the game (jumps, doors, cells), and those that play from its start and change nothing
+  ("not that way"). 17 lines and 4 tiles move the Moment; about 15 more lines have a window of their own.
+- An item handed over by another entity its [OK] script asks (nmkin_5's Restore: Cloud's script) is marked; with no bit of its own it is there
+  while its model shows. The DS view's map draws "something to look at" (kind 11) as the panels do.
+- Thor: nmkin_5 marked at the valve, gone once the bomb is set; Barret's list holds Big Shot alone, a tap goes on to the targets.
+  Not seen on the device: the other fields, a member with two learned Limits, kind 11 on the DS view, the panels' marker.

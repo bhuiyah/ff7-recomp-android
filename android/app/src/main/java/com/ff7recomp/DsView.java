@@ -587,7 +587,7 @@ final class DsView {
         List<int[]> busy = new ArrayList<>();
         busy.add(new int[] { 0, 0, Math.min(300, wide(q.name) + 20), 36 });
         busy.add(new int[] { 305, 0, W, 36 });
-        for (AreaMap.Mark e : a.marks) if (e.kind == 5 || e.kind == 6 || e.kind == 7 || e.kind == 10 || e.kind == 12) {
+        for (AreaMap.Mark e : a.marks) if (e.kind == 5 || e.kind == 6 || e.kind == 7 || e.kind == 10 || e.kind == 11 || e.kind == 12) {
             int x = (int) q.x(e.x), y = (int) q.y(e.z);
             busy.add(new int[] { x - 7, y - 8, x + 7, y + 8 });
         }
@@ -664,6 +664,10 @@ final class DsView {
             if (m.kind == 7) crystal(x, y, k);
             else if (m.kind == 5 && m.sub == 1) put(art.orbSmall[3], x - art.orbSmall[3].w / 2, y - art.orbSmall[3].h / 2, k);
             else if (m.kind == 5 || m.kind == 6 || m.kind == 10) put(art.bag, x - 8, y - 8, k);
+            else if (m.kind == 11) for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {     // something to look at
+                int d = i * i + j * j;
+                if (d <= 10) dot(x + i, y + j, d <= 4 ? times(WHITE, k) : 0x101838);
+            }
             else if (m.kind == 12 && (me < 0 || m.group == me)) ladder(x, y, m.sub);
         }
         for (int i = 0; i < q.exits.size(); i++) {
@@ -672,6 +676,7 @@ final class DsView {
             int way = me < 0 ? 0 : a.above(q.exitGroup.get(i), me);
             if (way != 0) step(x, y - 10, way > 0);           // up a level, or down
         }
+        for (AreaMap.Mark m : a.marks) if (m.kind == 13 && !gone.contains(m.index)) waits((int) q.x(m.x), (int) q.y(m.z), me < 0 || m.group < 0 || m.group == me);
         for (int i = 0; i < q.exits.size(); i++) if (q.at.get(i) != null) write(art.small, q.at.get(i)[0], q.at.get(i)[1] + 1, q.names.get(i), WHITE, true);
         JSONArray pl = now ? live.optJSONArray("p") : null;
         if (pl == null) {                                       // the game's menu is open: where you were
@@ -684,6 +689,16 @@ final class DsView {
         px += (x - px) * 0.6f;
         pz += (z - pz) * 0.6f;
         you((int) q.x(px), (int) q.y(pz), Math.toRadians(pDeg));
+    }
+
+    /** Where the story goes on: the yellow marker the game puts over whoever acts in battle. */
+    private void waits(int x, int y, boolean here) {
+        int up = 3 + (int) Math.round(2 * Math.sin(SystemClock.uptimeMillis() % 1200 / 1200.0 * 2 * Math.PI)), c = here ? YELLOW : times(YELLOW, 0.45f);
+        for (int r = -1; r < 11; r++) for (int i = -11; i <= 11; i++) {
+            int w = 9 - Math.max(0, r);
+            if (r >= 0 && r < 9 && Math.abs(i) <= w - 1) dot(x + i, y - 9 - up + r, i < 0 ? c : times(c, 0.72f));
+            else if (Math.abs(i) <= w + 1 && w + 1 > 0) dot(x + i, y - 9 - up + r, 0x141428);
+        }
     }
 
     /** The red arrow the game itself puts over a way out (Select shows it). */

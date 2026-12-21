@@ -16,7 +16,7 @@ import java.util.List;
  * {"rev":N,"id":"md1stin","name":"Platform","s":[[kind,sub,v...,"label"],...]}, kinds 0 floor
  * polygon, 4 exit box (x,z,w,d), 5 item (sub 0 item, 1 materia, 2 gil), 6 chest, 7 save point,
  * 8 exit line (x1,z1,x2,z2), 9 wall (x1,z1,x2,z2), 10 hidden find, 11 something to look at, 12 a ladder's end
- * (sub 1 up from here, 2 down). Exits are labelled with where they lead.
+ * (sub 1 up from here, 2 down), 13 a scene of the story waiting there. Exits are labelled with where they lead.
  * "lv" gives each shape's level and "levels" their heights: the floor in pieces that meet only by ladders or
  * jumps. Levels at about the same height make a group; the map draws the player's group, the rest faint.
  * Map units: x right, z up. Read once per revision; CompanionView draws it every frame.

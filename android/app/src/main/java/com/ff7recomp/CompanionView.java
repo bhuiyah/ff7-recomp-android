@@ -1290,6 +1290,17 @@ public class CompanionView extends View {
         // things to look at (small pale dots), items, hidden finds (a glowing gold dot) and save
         // points: marks only, no names (as the FF9 port, the user's choice)
         boolean finds = false;
+        for (AreaMap.Mark m : area.marks) {                       // where the story goes on: a yellow marker that bobs
+            if (m.kind != 13 || off.contains(m.index)) continue;
+            float X = ox + m.x * sc, Y = oz - m.z * sc - (12 + 5 * (float) Math.sin(T * 5)) * u;
+            Path mk = new Path();
+            mk.moveTo(X - 17 * u, Y - 24 * u); mk.lineTo(X + 17 * u, Y - 24 * u); mk.lineTo(X, Y); mk.close();
+            fill.setColor(Color.argb((int) (255 * fade), 255, 232, 90));
+            c.drawPath(mk, fill);
+            stroke.setStrokeWidth(3 * u);
+            stroke.setColor(Color.argb((int) (255 * fade), 20, 20, 40));
+            c.drawPath(mk, stroke);
+        }
         for (AreaMap.Mark m : area.marks) {
             if (m.kind != 11 || off.contains(m.index)) continue;
             float X = ox + m.x * sc, Y = oz - m.z * sc;
