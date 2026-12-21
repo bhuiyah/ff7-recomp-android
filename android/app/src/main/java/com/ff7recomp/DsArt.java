@@ -105,8 +105,9 @@ final class DsArt {
             }
             Sprite b = sheet(f, "btl_win_b_h.tex", 1), l = sheet(f, "btl_win_h.tex", 1);
             a.ring = b.cut(0, 94, 32, 126, false);
-            a.hand = b.cut(190, 10, 236, 44, true);
-            a.handSmall = l.cut(222, 6, 246, 22, true);
+            // the right-pointing hand alone: the up arrow ends on the row above it, the other hand's shadow below
+            a.hand = b.cut(191, 16, 232, 42, true);
+            a.handSmall = l.cut(225, 8, 246, 21, true);
             a.bag = sheet(f, "btl_win_h.tex", 13).cut(96, 112, 112, 128, false);
             a.sword = sheet(f, "btl_win_a_h.tex", 1).cut(224, 224, 256, 256, false);
             a.bangle = sheet(f, "btl_win_c_h.tex", 13).cut(192, 128, 224, 160, false);

@@ -161,6 +161,21 @@ final class DsView {
         int k = squeeze(t, max), w = k < 0 ? art.small.width(t) : wide(t) - k * (t.length() - 1);
         fit(x - Math.min(max, w) / 2, y, t, max, c);
     }
+    /** Where a line of the big letters starts so that its capitals (16 dots) stand in the middle of a cell. */
+    private static int mid(int y, int h) { return y + (h - 16) / 2; }
+    /** The width fitCentre gives a word. */
+    private int fitWidth(String t, int max) {
+        int k = squeeze(t, max);
+        return Math.min(max, k < 0 ? art.small.width(t) : wide(t) - k * (t.length() - 1));
+    }
+    /** A word in the middle of its cell, and the game's hand just left of it: the small hand where the big one has no room. */
+    private void cell(int x, int y, int w, int h, String t, int c, boolean hand) {
+        int max = w - 2 * (hand ? art.handSmall.w + 6 : 6), n = fitWidth(t, max), cx = x + w / 2, at = cx - n / 2;
+        fitCentre(cx, mid(y, h), t, max, c);
+        if (!hand) return;
+        DsArt.Sprite q = at - x >= art.hand.w + 8 ? art.hand : art.handSmall;
+        put(q, at - q.w - 5, y + (h - q.h) / 2 + 1, 1);
+    }
     private List<String> wrap(String t, int max) {
         List<String> out = new ArrayList<>();
         StringBuilder l = new StringBuilder();
@@ -975,7 +990,7 @@ final class DsView {
         JSONObject me = partyAt(who);
         String help = !turn ? "" : !known ? "Choose on the top screen" : st == 0 ? (picked.isEmpty() ? "Choose a target" : picked + ": choose a target") : b.optString("help");
         window(0, 0, 309, 36, false);
-        fit(12, 12, help, 288, WHITE);
+        fitCentre(154, mid(0, 36), help, 290, WHITE);
         corner(36);
         if (turn && (st < 1 || st > 3)) button(351, 0, 63, 36, "Back", CompanionView.BM_BACK, 0);
         // whose turn (beside a list, down to its end)
@@ -983,15 +998,17 @@ final class DsView {
         if (me != null) {
             int id = me.optInt("id"), lim = b.optJSONArray("lim") == null ? 0 : b.optJSONArray("lim").optInt(who);
             boolean full = (b.optInt("ready") & 1 << who) != 0;
-            if (id >= 0 && id < art.face.length && art.face[id] != null) put(art.face[id], 9, 46, turn ? 1 : 0.5f);
-            fitCentre(51, 152, me.optString("name"), 92, turn ? WHITE : SOFT);
-            text(9, 182, "MP", TEAL);
-            right(93, 182, String.valueOf(me.optInt("mp")), turn ? WHITE : SOFT);
-            text(9, 214, "Limit", TEAL);
+            // face to gauge, 198 dots, in the middle of the window's height
+            int m = AREA_Y + (AREA_H - 198) / 2;
+            if (id >= 0 && id < art.face.length && art.face[id] != null) put(art.face[id], 9, m, turn ? 1 : 0.5f);
+            fitCentre(51, m + 106, me.optString("name"), 92, turn ? WHITE : SOFT);
+            text(9, m + 136, "MP", TEAL);
+            right(93, m + 136, String.valueOf(me.optInt("mp")), turn ? WHITE : SOFT);
+            fitCentre(51, m + 166, "Limit", 92, TEAL);
             float t = SystemClock.uptimeMillis() % 2400 / 2400f;
             for (int x = 0; x < 84; x++) {
                 int c = full ? rainbow(x / 84f + t) : x < 84 * lim / 255 ? 0xF07FB0 : 0x141424;
-                for (int y = 0; y < 5; y++) dot(9 + x, 238 + y, times(c, 1 - y * 0.12f));
+                for (int y = 0; y < 6; y++) dot(9 + x, m + 190 + y, times(c, 1 - y * 0.12f));
             }
         }
         if (enemy >= 0) {
@@ -1011,7 +1028,8 @@ final class DsView {
 
     private static int perRow(JSONObject b, int st) {
         JSONObject l = b.optJSONObject("list");
-        return st == 0x18 ? l == null ? 1 : Math.max(1, Math.min(2, l.optInt("cols", 1))) : 2;
+        // Item, E.Skill and Summon have long names ("Phoenix Down" had to be in the small letters): one a row
+        return st == 0x18 ? l == null ? 1 : Math.max(1, Math.min(2, l.optInt("cols", 1))) : st == 6 ? 2 : 1;
     }
 
     private JSONObject lastCmds;                          // kept between turns, greyed
@@ -1034,22 +1052,22 @@ final class DsView {
         boolean one = cols == 1;
         int x0 = one ? 178 : AREA_X, w = one ? 160 : AREA_W, h = one ? AREA_H : 184, rh = one ? 56 : 44, cw = (w - 10) / cols;
         window(x0, AREA_Y, w, h, !on);
-        for (int r = 1; r < 4; r++) rule(x0 + 8, x0 + w - 8, AREA_Y + 4 + r * rh);
-        int lineH = one ? 22 : 15, tx = one ? 54 : cols == 2 ? 46 : 8;
+        int top = AREA_Y + (h - 4 * rh) / 2;
+        if (a != null && a.length() > 0) for (int r = 1; r < 4; r++) rule(x0 + 8, x0 + w - 8, top + r * rh);
         for (int i = 0; i < cols; i++) for (int r = 0; r < 4; r++) {
             JSONObject o = g[i][r];
             if (o == null) continue;
-            int x = x0 + 5 + i * cw, y = AREA_Y + 5 + r * rh;
+            int x = x0 + 5 + i * cw, y = top + r * rh;
             boolean cur = on && st == 1 && c0 == i && c1 == r;
             String n = o.optString("n");
             if (cur) { picked = n; pickedElem = 0; }
-            if (cur && cols > 2) box(x + 1, y + 1, cw - 2, rh - 3, LIT);
+            if (cur && cols > 2) box(x + 1, y + 2, cw - 2, rh - 3, LIT);
             if (o.optInt("id") == 0x14 && on) {              // Limit, in the game's changing colours
                 float t = SystemClock.uptimeMillis() % 1600 / 1600f;
-                int X = x + tx;
-                for (int k = 0; k < n.length(); k++) X = text(X, y + lineH, n.substring(k, k + 1), rainbow(k / 6f - t));
-            } else fit(x + tx, y + lineH, n, cw - tx - 4, on ? WHITE : GREY);
-            if (cur && cols <= 2) put(art.hand, x + 2, y + lineH - 6, 1);
+                int X = x + (cw - wide(n)) / 2;
+                if (cur && cols <= 2) cell(x, y, cw, rh, n, WHITE, true);      // the hand; the letters go over it
+                for (int k = 0; k < n.length(); k++) X = text(X, mid(y, rh), n.substring(k, k + 1), rainbow(k / 6f - t));
+            } else cell(x, y, cw, rh, n, on ? WHITE : GREY, cur && cols <= 2);
             if (on) hit(x, y, cw, rh, CompanionView.BM_CMD, i, r);
         }
         int[][] side = one ? new int[][] { { 104, AREA_Y, 72, AREA_H }, { 340, AREA_Y, 74, AREA_H } } : new int[][] { { AREA_X, 224, 154, 46 }, { AREA_X + 156, 224, 154, 46 } };
@@ -1057,8 +1075,10 @@ final class DsView {
             int[] q = side[i];
             window(q[0], q[1], q[2], q[3], !on);
             if (on && st == 2 + i) box(q[0] + 4, q[1] + 4, q[2] - 8, q[3] - 8, LIT);
-            fitCentre(q[0] + q[2] / 2, one ? 138 : 239, i == 0 ? "Change" : "Defend", q[2] - 6, on ? WHITE : GREY);
-            int mx = one ? q[0] + q[2] / 2 : i == 0 ? q[0] + 16 : q[0] + q[2] - 17, my = one ? 166 : 247, d = i == 0 ? -1 : 1;
+            // the word and its arrow, 43 dots, in the middle; in the low windows the arrow is at the side
+            int block = q[1] + (q[3] - 43) / 2;
+            fitCentre(q[0] + q[2] / 2, one ? block : mid(q[1], q[3]), i == 0 ? "Change" : "Defend", q[2] - 6, on ? WHITE : GREY);
+            int mx = one ? q[0] + q[2] / 2 : i == 0 ? q[0] + 16 : q[0] + q[2] - 17, my = one ? block + 35 : q[1] + q[3] / 2, d = i == 0 ? -1 : 1;
             for (int k = 0; k < 8; k++) for (int r = -k; r <= k; r++) dot(mx + d * (4 - k), my + r, on ? 0xD2D8EC : GREY);
             if (on) hit(q[0], q[1], q[2], q[3], i == 0 ? CompanionView.BM_CHANGE : CompanionView.BM_DEFEND, 0, 0);
         }
@@ -1078,9 +1098,14 @@ final class DsView {
             JSONObject e = l.get(i);
             String[] f = fact(e);
             int c = f != null && f[0].equals("Weak to") ? YELLOW : WHITE;
-            fit(x + (few ? 12 : 10), y + (few ? 12 : 8), names.get(e.optInt("slot")), 118, WHITE);
-            if (f != null && few) { text(x + 12, 309, f[0], TEAL); fit(x + 12, 332, f[1], 118, c); }
-            else if (f != null) fitSmall(x + 10, y + 28, f[0] + " " + f[1], 120, c == YELLOW ? YELLOW : 0x9CDCE4);
+            // its lines as one block in the middle of the box
+            int cx = x + 69, ty = f == null ? mid(y, h) : few ? y + (h - 60) / 2 : y + 7;
+            fitCentre(cx, ty, names.get(e.optInt("slot")), 124, WHITE);
+            if (f != null && few) { fitCentre(cx, ty + 22, f[0], 124, TEAL); fitCentre(cx, ty + 44, f[1], 124, c); }
+            else if (f != null) {
+                String l1 = f[0] + " " + f[1];
+                fitSmall(cx - Math.min(124, art.small.width(l1)) / 2, y + 28, l1, 124, c == YELLOW ? YELLOW : 0x9CDCE4);
+            }
             hit(x, y, 138, h, K_ENEMY, e.optInt("slot"), 0);
         }
     }
@@ -1149,7 +1174,7 @@ final class DsView {
         unclip();
     }
 
-    /** Magic, Summon, Item, E.Skill, Limit: the entries there are, two a row. */
+    /** Magic (two a row), Summon, Item, E.Skill, Limit: the entries there are. */
     private void choices(JSONObject b, int st) {
         window(AREA_X, AREA_Y, AREA_W, H - AREA_Y, false);
         JSONObject l = b.optJSONObject("list");
@@ -1178,7 +1203,10 @@ final class DsView {
             if (sh.get(k) == cur) box(x + 1, ry + 1, cw - 2, rh - 3, LIT);
             String c = o.optString("c");
             int rw = c.isEmpty() ? 0 : wide(c) + 8, ty = ry + (rh - 16) / 2;
-            fit(x + 8, ty, o.optString("n"), cw - 16 - rw, grey ? GREY : st == 0x18 ? rainbow(k / 6f + SystemClock.uptimeMillis() % 2400 / 2400f) : WHITE);
+            int nc = grey ? GREY : st == 0x18 ? rainbow(k / 6f + SystemClock.uptimeMillis() % 2400 / 2400f) : WHITE;
+            // in the middle of the cell; beside a number, of what the number leaves where the cell is narrow
+            int side = per == 1 ? 2 * rw : rw;
+            fitCentre(x + (per == 1 ? cw : cw - rw) / 2, ty, o.optString("n"), cw - 16 - side, nc);
             if (rw > 0) right(x + cw - 8, ty, c, grey ? GREY : st == 5 ? SOFT : TEAL);
             rule(x + 4, x + cw - 4, ry + rh - 1);
             if (ry > y0 - rh / 2 && ry + rh < y1 + rh / 2) hit(x, ry, cw, rh, CompanionView.BM_LIST, sh.get(k), st);
@@ -1195,7 +1223,7 @@ final class DsView {
         if ((t.optInt("flags") & 8) != 0) {
             boolean foes = (mode & 3) != 0 ? (mode & 2) != 0 : cur >= 4;
             if ((mode & 4) != 0) box(AREA_X + 5, y0, AREA_W - 10, 36, LIT);
-            centre(AREA_X + AREA_W / 2, y0 + 11, foes ? "All enemies" : "All allies", WHITE);
+            centre(AREA_X + AREA_W / 2, mid(y0, 36), foes ? "All enemies" : "All allies", WHITE);
             rule(AREA_X + 8, W - 8, y0 + 38);
             hit(AREA_X, y0, AREA_W, 38, CompanionView.BM_ALL, 0, 0);
             y0 += 40;
@@ -1215,15 +1243,23 @@ final class DsView {
                 boolean lit = (mode & 4) == 0 && a == cur || BattleHud.reaches(mode, side == 0);
                 if (lit) box(x, y + 1, w, rh - 3, LIT);
                 String fx = side == 0 ? CompanionView.elementEffect(o, pickedElem) : null;
-                int mid = y + (rh - 16) / 2 - (fx != null && rh >= 34 ? 6 : 0), tx = x + 26;
-                if (lit && a == cur) put(art.handSmall, x + 2, mid + 3, 1);
+                boolean hand = lit && a == cur;
                 if (side == 1) {
                     String n = String.valueOf(o.optInt("hp"));
-                    boolean two = rh >= 48;
-                    right(x + w - 6, two ? mid + 11 : mid, n, hp((double) o.optInt("hp") / Math.max(1, o.optInt("mhp"))));
-                    fit(tx, two ? mid - 11 : mid, o.optString("name"), two ? w - 32 : w - 36 - wide(n), WHITE);
-                } else fit(tx, mid, names.get(o.optInt("slot")), w - 32, WHITE);
-                if (fx != null && rh >= 34) write(art.small, tx, mid + 20, fx.startsWith("Weak") ? "Weak" : fx, fx.startsWith("Weak") ? YELLOW : 0x9CDCE4, false);
+                    int hc = hp((double) o.optInt("hp") / Math.max(1, o.optInt("mhp")));
+                    if (rh >= 48) {                            // the name over the HP, both in the middle
+                        cell(x, y + (rh - 40) / 2, w, 18, o.optString("name"), WHITE, hand);
+                        centre(x + w / 2, y + (rh - 40) / 2 + 23, n, hc);
+                    } else {
+                        if (hand) put(art.handSmall, x + 2, y + (rh - art.handSmall.h) / 2 + 1, 1);
+                        fit(x + 26, mid(y, rh), o.optString("name"), w - 36 - wide(n), WHITE);
+                        right(x + w - 6, mid(y, rh), n, hc);
+                    }
+                } else if (fx != null && rh >= 34) {
+                    String el = fx.startsWith("Weak") ? "Weak" : fx;
+                    cell(x, y + (rh - 30) / 2, w, 16, names.get(o.optInt("slot")), WHITE, hand);
+                    write(art.small, x + (w - art.small.width(el)) / 2, y + (rh - 30) / 2 + 21, el, fx.startsWith("Weak") ? YELLOW : 0x9CDCE4, false);
+                } else cell(x, y, w, rh, names.get(o.optInt("slot")), WHITE, hand);
                 if (i > 0) rule(x + 3, x + w - 3, y - 1);
                 hit(x, y, w, rh, CompanionView.BM_TARGET, a, 0);
             }

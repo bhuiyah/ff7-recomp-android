@@ -361,8 +361,10 @@ struct Steer {
 unsigned short g_press_once;           // a lone button press (Back), outside the steering
 int g_press_timer;
 
+bool g_held;                           // a button of press() is down for the game
 void press(unsigned short b, bool final) {
     ff7_platform_pad_inject(b);
+    g_held = true;
     g_steer.phase = 1; g_steer.timer = k_hold; g_steer.final_press = final;
 }
 }  // namespace
@@ -393,10 +395,16 @@ extern "C" void ff7_companion_battle_tick() {
         return;
     }
     Steer &s = g_steer;
+    if (g_held && (!s.on || s.phase != 1)) {   // a new tap took over mid-press (as in battle_menu.cpp)
+        ff7_platform_pad_inject(0);
+        g_held = false;
+        if (s.on) { s.phase = 2; s.timer = k_gap; }
+    }
     if (!s.on) return;
     if (s.phase == 1) {                // holding a button
         if (--s.timer > 0) return;
         ff7_platform_pad_inject(0);
+        g_held = false;
         if (s.final_press) { s.on = false; return; }
         s.phase = 2; s.timer = k_gap;
         return;

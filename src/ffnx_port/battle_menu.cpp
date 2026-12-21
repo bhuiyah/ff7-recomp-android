@@ -127,8 +127,9 @@ struct Steer {
     bool move_only = false;    // the D-pad's moves (ff7_bm_filter_pad): no OK at the goal
 } g;
 
+bool g_held;                   // a button of press() is down for the game
 void press(unsigned short b, bool fin) {
-    ff7_platform_pad_inject(b); g.phase = 1; g.timer = k_hold; g.final_press = fin;
+    ff7_platform_pad_inject(b); g_held = true; g.phase = 1; g.timer = k_hold; g.final_press = fin;
     if (fin) { g.fin_st = rd<int16_t>(k_state); g.fin_slot = rd<uint8_t>(k_slot); }
 }
 
@@ -259,10 +260,19 @@ std::string ff7_bm_json() {
 // Once per frame on the game thread (companion.cpp): one step toward the tapped goal.
 extern "C" void ff7_bm_tick() {
     Steer &s = g;
+    // A new goal (a tap, the D-pad's next move) replaces g while a button of the old one is still
+    // down, and nothing let go of it: Down, then Up at once in the Limit list, and Down stayed held
+    // through the rest of the battle, the rewards screen's hand running by itself, and the field.
+    if (g_held && (s.goal == G_NONE || s.phase != 1)) {
+        ff7_platform_pad_inject(0);
+        g_held = false;
+        if (s.goal != G_NONE) { s.phase = 2; s.timer = k_gap; }   // the game sees it up before the next press
+    }
     if (s.goal == G_NONE) return;
     if (s.phase == 1) {                       // holding a button
         if (--s.timer > 0) return;
         ff7_platform_pad_inject(0);
+        g_held = false;
         if (s.final_press) { s.phase = 3; s.timer = k_settle; return; }
         s.phase = 2; s.timer = k_gap;
         return;

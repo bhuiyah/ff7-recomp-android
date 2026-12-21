@@ -185,6 +185,8 @@ namespace {
 std::mutex g_pad_lock;
 ff7_pad_state g_pad{};
 unsigned short g_inject;               // buttons src/ffnx_port/quickboot.cpp presses
+std::chrono::steady_clock::time_point g_inject_since;
+constexpr long k_inject_max_ms = 1500; // the app's own presses last some 0.1 s: one held this long was forgotten
 
 // Hold confirm to repeat (GitHub #33; Settings > Controller, battles only, set each frame by
 // src/ffnx_port/boosters.cpp): while the button that has OK (Circle, 0x2000, unless
@@ -242,6 +244,10 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     // the bottom screen's battle menu: the real D-pad follows its layout (src/ffnx_port/battle_menu.cpp)
     if (ff7_bm_filter_pad) out->buttons = ff7_bm_filter_pad(out->buttons);
     // the launcher's presses mean menu / OK / cancel: on the buttons the game now has for them (#34)
+    if (g_inject && std::chrono::steady_clock::now() - g_inject_since > std::chrono::milliseconds(k_inject_max_ms)) {
+        std::fprintf(stderr, "[pad] press %04X held too long: let go\n", g_inject);
+        g_inject = 0;
+    }
     if (g_inject) {
         const unsigned short to = ff7_pad_remap(g_inject, (const volatile uint32_t *)(uintptr_t)FF7_PAD_MAP);
         static unsigned short logged;
@@ -295,6 +301,7 @@ Java_com_ff7recomp_GameActivity_nativeQuit(JNIEnv *, jclass) {
 
 extern "C" void ff7_platform_pad_inject(unsigned short buttons) {
     std::lock_guard<std::mutex> lk(g_pad_lock);
+    if (buttons != g_inject) g_inject_since = std::chrono::steady_clock::now();
     g_inject = buttons;
 }
 

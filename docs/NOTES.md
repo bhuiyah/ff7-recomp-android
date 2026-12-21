@@ -1608,3 +1608,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   keys (bold, a small window) outside it, at both ends; a touch switches tabs too. The strip (a HorizontalScrollView that measures
   at most the width left after R1 and, in Settings, the 140 dp search box) still keeps the open tab in view. "Search settings" -> "Search".
 - Thor: Settings at Picture, Second screen, Storage (R1) and back to Start (a touch on L1); Controls and Mods.
+
+## 2026-12-21: 2.0.64 -- a button the battle menu forgot; the camera after loading a battle; the DS view's battle page centred
+- The user's rewards screen: the hand ran down the list by itself. battle_menu.cpp presses the D-pad to steer the game's cursor;
+  a new goal (Up right after Down in the Limit list) replaced g in mid-press, at its goal it ended at once, and nothing let go of
+  Down: held for the rest of the session (the rewards list, Cloud running by himself). ff7_bm_tick now lets go when the goal
+  ended or changed (companion_render.cpp's steering too), and the pad drops any press of the app's held over 1.5 s.
+- A state saved in battle, loaded in a session that had not started that battle: FFNx's Camera::initialCameraPos (host memory,
+  set at battle start) was zero, so the camera stood at the arena's origin, at the enemies' feet. Hook "ffnx-battle-camera": after
+  a load in battle, setupInitialCamera() from the state's own formation camera; isNewCameraFunction is saved. Not in older notes:
+  every battle state resumed in a fresh session did this.
+- DsArt: the hand's cut held the up arrow's base and the other hand's edge. Big 191,16-232,42, small 225,8-246,21.
+- DsView's battle page: words in the middle of their cells (cell(), mid()), the hand just left of its word, the enemy boxes and
+  Change / Defend as centred blocks; Item, E.Skill and Summon one a row ("Phoenix Down" had fallen to the small letters).
+- Thor: the same presses in the Limit and Item lists, then the rewards screen (still, one press one row) and the field (Cloud
+  stands); the fight resumed fresh and reloaded; commands, targets, Magic, Item, Limit. Not seen: E.Skill, Summon, 2+ command columns.
