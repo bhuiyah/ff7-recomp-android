@@ -1015,6 +1015,7 @@ public class CompanionView extends View {
         final float kx = dst.width() / (ux1 - ux0), kz = dst.height() / (uz1 - uz0);
         List<String> legend = new ArrayList<>();
         JSONArray veh = state.optJSONArray("veh");
+        drawPlaces(c, dst, ux0, uz0, kx, kz, u, close, veh);
         for (int i = 0; veh != null && i < veh.length(); i++) {
             JSONArray v = veh.optJSONArray(i);
             if (v == null) continue;
@@ -1100,6 +1101,45 @@ public class CompanionView extends View {
             }
         }
         return in.bottom;
+    }
+
+    /** The towns and other places on the world map: a mark each, and a name wherever one fits. */
+    private void drawPlaces(Canvas c, RectF dst, float ux0, float uz0, float kx, float kz, float u, boolean close, JSONArray veh) {
+        int n = WorldPlaces.ALL.length;
+        float size = (close ? 28 : 22) * u, r = (close ? 9 : 7) * u;
+        float[] sx = new float[n], sy = new float[n], w = new float[n];
+        for (int i = 0; i < n; i++) {
+            WorldPlaces.Place q = WorldPlaces.ALL[i];
+            sx[i] = dst.left + (q.x - ux0) * kx; sy[i] = dst.top + (q.z - uz0) * kz; w[i] = measure(q.name, size);
+        }
+        List<float[]> busy = new ArrayList<>();
+        busy.add(new float[] { dst.right - 250 * u, dst.top, dst.right, dst.top + 56 * u });      // the hint
+        busy.add(new float[] { dst.left, dst.bottom - 60 * u, dst.right, dst.bottom });           // the legend
+        if (!close) for (int i = 0; veh != null && i < veh.length(); i++) {
+            JSONArray v = veh.optJSONArray(i);
+            if (v == null) continue;
+            float px = dst.left + (v.optInt(1) - ux0) * kx, py = dst.top + (v.optInt(2) - uz0) * kz;
+            busy.add(new float[] { px - 22 * u, py - 22 * u, px + 22 * u, py + 22 * u });
+        }
+        float[] box = { dst.left + 4 * u, dst.top + 4 * u, dst.right - 4 * u, dst.bottom - 4 * u };
+        float[][] at = WorldPlaces.names(sx, sy, w, size, r, box, busy);
+        fill.setShader(null);
+        for (int i = 0; i < n; i++) {
+            if (!dst.contains(sx[i], sy[i])) continue;
+            int k = WorldPlaces.ALL[i].kind;
+            float q = k == WorldPlaces.TOWN ? r : r * 0.75f;
+            fill.setColor(0xFF101828);
+            c.drawCircle(sx[i], sy[i], q + 2.5f * u, fill);
+            fill.setColor(k == WorldPlaces.TOWN ? 0xFFFF8A3C : k == WorldPlaces.PLACE ? 0xFFF0E6C8 : 0xFF9CD8FF);
+            c.drawCircle(sx[i], sy[i], q, fill);
+        }
+        for (int i = 0; i < n; i++) {
+            if (at[i] == null) continue;
+            String t = WorldPlaces.ALL[i].name;
+            float x = at[i][0], y = at[i][1] + size * 0.82f, d = 2 * u;
+            for (int k = 0; k < 4; k++) label(c, t, x + (k < 2 ? d : -d), y + (k % 2 == 0 ? d : -d), size, 0xFF101828, Paint.Align.LEFT);
+            label(c, t, x, y, size, WorldPlaces.ALL[i].kind == WorldPlaces.TOWN ? Color.WHITE : 0xFFD8DCE8, Paint.Align.LEFT);
+        }
     }
 
     // ---- the world map's close-up (tap the map for the whole world and back; remembered)

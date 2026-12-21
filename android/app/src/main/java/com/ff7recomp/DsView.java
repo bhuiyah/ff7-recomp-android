@@ -728,6 +728,37 @@ final class DsView {
         for (int r = -6; r <= 6; r++) for (int i = -6; i <= 6; i++) if (i * i + r * r <= 38) dot(x + i, y + r, i * i + r * r > 16 ? WHITE : 0xE02828);
     }
 
+    /** The towns and other places: a mark each, and a name wherever one fits. */
+    private void places(float u, float x0, float z0, boolean asPage, boolean close, JSONArray ve) {
+        int n = WorldPlaces.ALL.length;
+        float[] sx = new float[n], sy = new float[n], w = new float[n];
+        List<float[]> busy = new ArrayList<>();
+        int low = H - (!asPage && missing() ? LINE_H : 0);
+        busy.add(new float[] { 0, 0, asPage ? wide("World map") + 24 : 0, asPage ? 38 : 0 });
+        busy.add(new float[] { 300, 0, W, 38 });                                   // the buttons above
+        if (!asPage) busy.add(new float[] { 0, low - 38, W, H });                  // the line below
+        if (!close) for (int i = 0; ve != null && i < ve.length(); i++) {          // the vehicles and their names
+            JSONArray e = ve.optJSONArray(i);
+            if (e == null) continue;
+            float ex = (e.optInt(1) - x0) / u, ey = (e.optInt(2) - z0) / u;
+            busy.add(new float[] { ex - 6, ey - 6, ex + 12 + art.small.width(CompanionView.vehicleName(e.optString(0))), ey + 6 });
+        }
+        for (int i = 0; i < n; i++) {
+            WorldPlaces.Place q = WorldPlaces.ALL[i];
+            sx[i] = (q.x - x0) / u; sy[i] = (q.z - z0) / u; w[i] = art.small.width(q.name);
+        }
+        float[][] at = WorldPlaces.names(sx, sy, w, 10, 4, new float[] { 3, 3, W - 3, H - 3 }, busy);
+        for (int i = 0; i < n; i++) {
+            int X = (int) sx[i], Y = (int) sy[i], k = WorldPlaces.ALL[i].kind, r = k == WorldPlaces.TOWN ? 3 : 2;
+            for (int j = -r - 1; j <= r + 1; j++) for (int m = -r - 1; m <= r + 1; m++) {
+                boolean edge = Math.abs(j) > r || Math.abs(m) > r;
+                if (Math.abs(j) + Math.abs(m) <= 2 * r) dot(X + m, Y + j, edge ? 0x101828 : k == WorldPlaces.TOWN ? 0xFF8A3C : k == WorldPlaces.PLACE ? 0xF0E6C8 : 0x9CD8FF);
+            }
+        }
+        for (int i = 0; i < n; i++) if (at[i] != null)
+            write(art.small, (int) at[i][0], (int) at[i][1] + 1, WorldPlaces.ALL[i].name, WorldPlaces.ALL[i].kind == WorldPlaces.TOWN ? WHITE : 0xD8DCE8, true);
+    }
+
     // ---- the world ----------------------------------------------------------------------------
 
     private final Bitmap worldBm = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
@@ -776,6 +807,7 @@ final class DsView {
         }
         int X = (int) ((x - x0) / u), Y = (int) ((z - z0) / u);
         JSONArray ve = s.optJSONArray("veh");
+        places(u, x0, z0, asPage, close, ve);
         for (int i = 0; ve != null && i < ve.length(); i++) {
             JSONArray e = ve.optJSONArray(i);
             if (e == null) continue;

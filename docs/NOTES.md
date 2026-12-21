@@ -1636,3 +1636,14 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   while its model shows. The DS view's map draws "something to look at" (kind 11) as the panels do.
 - Thor: nmkin_5 marked at the valve, gone once the bomb is set; Barret's list holds Big Shot alone, a tap goes on to the targets.
   Not seen on the device: the other fields, a member with two learned Limits, kind 11 on the DS view, the panels' marker.
+
+## 2026-12-21: 2.0.66 -- towns and other places on the world map
+- WorldPlaces.java, for both views (DsView.places, CompanionView.drawPlaces): 35 marks, names wherever one fits (towns choose first, 12 places
+  round the mark, never over another name or mark).
+- Where they come from: world_us.lgp wm0.ev, 256 x (u16 id, u16 word offset from 0x400). id bits 14-15 = 2: a floor function, bits 4-13 =
+  z * 36 + x of the mesh, bits 0-3 the function. In wm0.map a triangle's type byte holds the terrain (bits 0-4) and function + 3 (bits 5-7).
+  Opcode 0x318 enters field.tbl entry (arg 1, from 1; 24 bytes each, two 12-byte halves by arg 2, the field id at +6). The mark is the middle of those
+  triangles. Ancient Forest, Northern Crater: the models' positions (0x308 mesh, 0x309 inside it). They fall on midlmap.tex's own town dots.
+- Names are the field's own (MPNAM) or the usual one: Midgar (Slum Outskirts), Junon (Under Junon), Gongaga (Jungle), Gold Saucer (the desert
+  the buggy enters), Waterfall Cave (the game says ???). Left out: story scenes (Wilderness, Marshes), Corel Valley's one triangle.
+- Thor: DS view and panels, whole world and close-up, Highwind save near Junon.
