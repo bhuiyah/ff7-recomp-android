@@ -1983,6 +1983,14 @@ public class LauncherActivity extends Activity {
             if (i == curSteps) rb.setChecked(true);
         }
         col.addView(stg);
+        // its button is set in Controls > Shortcuts, which was hard to find from here, and the search did not (#149)
+        Integer speedKey = Hotkeys.keyOf(Hotkeys.read(prefs), Hotkeys.SPEED);
+        col.addView(valueRow("Speed hotkey", speedKey == null ? "none" : Hotkeys.keyName(speedKey),
+                "One button of your own that changes the speed in the game, in the steps of Speed button. The game no longer gets that button.",
+                v -> askHotkey(Hotkeys.SPEED, "Speed up / down", this::refresh)));
+        col.addView(valueRow("All hotkeys and shortcuts", "Controls > Shortcuts",
+                "A button of your own for slow motion, random battles, Battle+, save and load state, the panels and the DS view.",
+                v -> showTab("controls", 0)));
         CheckBox noBattles = new CheckBox(this);
         noBattles.setText("No random battles\nScripted battles and bosses still happen.");
         noBattles.setTextColor(TEXT);
@@ -3998,8 +4006,8 @@ public class LauncherActivity extends Activity {
         final android.app.AlertDialog[] d = new android.app.AlertDialog[1];
         android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle(name)
                 .setMessage("Press the button to use for this.")
-                .setNegativeButton("Cancel", null)
-                .setOnKeyListener((dlg, code, e) -> {
+                .setNegativeButton("Cancel", null);
+        android.content.DialogInterface.OnKeyListener press = (dlg, code, e) -> {
                     if (Hotkeys.reserved(e)) {
                         // the D-pad, A and B still work the dialog
                         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && !Hotkeys.dialogKey(code))
@@ -4013,9 +4021,10 @@ public class LauncherActivity extends Activity {
                         after.run();
                     }
                     return true;
-                });
+                };
         if (key != null) b.setNeutralButton("Remove", (dlg, w) -> { Hotkeys.set(prefs, action, 0); after.run(); });
         d[0] = ff(b.show());
+        d[0].setOnKeyListener(press);   // after ff(), which sets a listener of its own: no button was taken here (#149)
     }
 
     private int boosterSpeed() {
