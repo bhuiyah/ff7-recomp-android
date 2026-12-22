@@ -37,7 +37,7 @@ final class DsView {
             FAINT = 0x1A3866, FAINT_EDGE = 0x46628C;          // a floor on another level
 
     private static final int HOME = 0, MATERIA = 1, ITEMS = 2, KEYS = 3, MISSABLE = 4, RECORDS = 5, WORLD = 6, MORE = 7;
-    private static final int K_PAGE = 200, K_MEMBER = 201, K_SLOT = 202, K_GUIDE = 203, K_CMD = 204, K_MENU = 205, K_WORLD = 206, K_ENEMY = 207;
+    private static final int K_PAGE = 200, K_MEMBER = 201, K_SLOT = 202, K_GUIDE = 203, K_CMD = 204, K_MENU = 205, K_WORLD = 206, K_ENEMY = 207, K_LEAVE = 208;
 
     private final CompanionView v;
     private volatile DsArt art;
@@ -308,6 +308,7 @@ final class DsView {
 
     /** Top right everywhere you walk or fight: the guide's book, then More. */
     private void corner(int h) {
+        if (!v.guideButton()) { button(307, 0, 107, h, "More", K_PAGE, MORE); return; }
         window(307, 0, 46, h, false);
         book(316, h / 2 - 11);
         hit(307, 0, 46, h, K_GUIDE, 0, 0);
@@ -1031,12 +1032,16 @@ final class DsView {
             if (i > 0) { rule(106, 244, y - 1); rule(258, 404, y - 1); }
             fit(110, y + 12, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
             if (lp[i] >= 0) hit(98, y, 152, 41, K_PAGE, lp[i], 0); else hit(98, y, 152, 41, K_MENU, 0, 0);
-            text(261, y + 12, t[i], WHITE);
-            if (i > 2) right(404, y + 12, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
-            if (i == 0) hit(253, y, 159, 41, K_GUIDE, 0, 0); else hit(253, y, 159, 41, K_CMD, cmd[i], 0);
+            if (i == 0 && !v.guideButton()) continue;
+            int ty = v.guideButton() ? y : y - 41;   // no Guide: the other tools move up
+            text(261, ty + 12, t[i], WHITE);
+            if (i > 2) right(404, ty + 12, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
+            if (i == 0) hit(253, ty, 159, 41, K_GUIDE, 0, 0); else hit(253, ty, 159, 41, K_CMD, cmd[i], 0);
         }
         right(404, 337, "Close", WHITE);
         hit(300, 322, 114, 38, K_PAGE, HOME, 0);
+        text(110, 337, "Leave the game", WHITE);   // asks first
+        hit(98, 325, 152, 35, K_LEAVE, 0, 0);
     }
 
     // ---- battle -------------------------------------------------------------------------------
@@ -1380,6 +1385,7 @@ final class DsView {
         case K_CMD: v.command(h.a); break;
         case K_MENU: page = HOME; v.menuTap(); break;
         case K_WORLD: v.worldToggle(); break;
+        case K_LEAVE: page = HOME; v.leaveTap(); break;
         case K_ENEMY: enemy = enemy == h.a ? -1 : h.a; break;
         default: enemy = -1; CompanionView.nativeBattleMenu(h.kind, h.a, h.b); break;
         }

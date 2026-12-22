@@ -2220,6 +2220,14 @@ public class LauncherActivity extends Activity {
         dimBox.setChecked(prefs.getBoolean("panel_dim", true));
         dimBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("panel_dim", on).apply());
         col.addView(dimBox);
+        CheckBox guideBox = new CheckBox(this);   // FF9Recomp #123
+        guideBox.setText("Guide button\nThe book on the second screen, which opens the Pixel Guide app (or offers to install it). "
+                + "Off: no book, in the DS view and on the panels");
+        guideBox.setTextColor(TEXT);
+        guideBox.setTextSize(16);
+        guideBox.setChecked(prefs.getBoolean("guide_button", true));
+        guideBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("guide_button", on).apply());
+        col.addView(guideBox);
         CheckBox missBox = new CheckBox(this);   // 2.0, FF9Recomp parity
         missBox.setText("Missable warnings\nThe second screen lists what can only be found in the stretch of the story you're in, "
                 + "before it's gone for good. Spoiler-free: only places you've reached, never why");
@@ -3863,6 +3871,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("game_art", prefs.getBoolean("game_art", false))
                     .putExtra("missables", prefs.getBoolean("missables", true))
                     .putExtra("panel_dim", prefs.getBoolean("panel_dim", true))   // #141
+                    .putExtra("guide_button", prefs.getBoolean("guide_button", true))
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
                     .putExtra("ds_view", prefs.getBoolean("ds_view", true))
@@ -5457,7 +5466,7 @@ public class LauncherActivity extends Activity {
                 "Switches the second screen between the DS view and the panels while you play. " + own,
                 v -> askHotkey(Hotkeys.DSVIEW, "Second screen: DS view or panels", this::refresh)));
         col.addView(valueRow("Skip a movie", "Start", null, null));
-        col.addView(valueRow("Leave the game", "Hold Select + Start", "Back to this launcher.", null));
+        col.addView(valueRow("Leave the game", "Hold Select + Start", "Back to this launcher. Also on the second screen: More (DS view) or Extras (panels).", null));
         col.addView(subHeading("Buttons of their own"));
         col.addView(valueRow("Remove them all", "", "Every action back to its combination only.", v -> { prefs.edit().remove("hotkeys").apply(); refresh(); }));
         boolean note = prefs.getBoolean("hotkey_note", true);   // #149: the speed badge already says it

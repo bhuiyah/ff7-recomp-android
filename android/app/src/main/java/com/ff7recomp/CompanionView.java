@@ -50,7 +50,7 @@ public class CompanionView extends View {
     /** The area map's geometry (src/ffnx_port/areamap.cpp), read when the snapshot's map.rev changes. */
     private static native String nativeMapGeometry();
 
-    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6;   // companion.cpp / boosters.cpp
+    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6, CMD_LEAVE = -1 /* handled here */;   // companion.cpp / boosters.cpp
     private static final int PAD_Y = 0x8000;   // Triangle: the game's main menu
 
     // FF7's menu colours
@@ -259,6 +259,13 @@ public class CompanionView extends View {
     /** Settings > Screen > Dim the panels in cutscenes (#141, as in FF9Recomp); off: always lit. */
     private boolean dimScenes = true;
     void setDimScenes(boolean on) { dimScenes = on; }
+    // FF9Recomp #123: the guide's book can be left off, and the game left from here
+    private boolean guideButton = true;
+    void setGuideButton(boolean on) { guideButton = on; }
+    boolean guideButton() { return guideButton; }
+    private Runnable onLeave;
+    void setOnLeave(Runnable r) { onLeave = r; }
+    void leaveTap() { if (onLeave != null) onLeave.run(); }
 
     private void updateDim(boolean cine) {
         if (!dimScenes) return;
@@ -624,7 +631,9 @@ public class CompanionView extends View {
             drawHideButton(c, hideBox, u);
             if (hideAtLeft) l = hideBox.right - 6 * u; else rr = hideBox.left - 6 * u;
         } else hideBox.setEmpty();
-        {                              // the book, top right: Pixel Guide on this screen
+        if (!guideButton) {            // left off (Settings): an empty box at the edge, the rest moves up to it
+            bookBox.set(rr - 14 * u, t + 12 * u, rr - 14 * u, t + 12 * u);
+        } else {                       // the book, top right: Pixel Guide on this screen
             float s = (nar ? 72 * u : h) - 24 * u, bw = s * 1.25f;
             bookBox.set(rr - 14 * u - bw, t + 12 * u, rr - 14 * u, t + 12 * u + s);
             if (bookPressed) {
@@ -1693,6 +1702,14 @@ public class CompanionView extends View {
                 y += 54 * u;
             }
         }
+        if (onLeave != null) {         // last, away from the boosters; it asks first
+            RectF b = new RectF(in.left, y + 24 * u, in.right, y + 98 * u);
+            window(c, b.left, b.top, b.right, b.bottom);
+            label(c, "Leave the game", b.centerX(), b.centerY() + 11 * u, 30 * u, WHITE, Paint.Align.CENTER);
+            toggleBoxes.add(b);
+            toggleCmds.add(CMD_LEAVE);
+            y += 110 * u;
+        }
         return y + 10 * u;
     }
 
@@ -2122,7 +2139,7 @@ public class CompanionView extends View {
         JSONArray party = state.optJSONArray("party");
         int np = party == null || compact ? 0 : party.length();
         float othersW = compact ? 0 : Math.min(300 * u, strip.width() * 0.34f);
-        if (compact) {                       // the guide's book at the strip's right: one tap in battle
+        if (compact && guideButton) {        // the guide's book at the strip's right: one tap in battle
             float bs = sh - 36 * u, bw = bs * 1.25f;
             RectF book = new RectF(strip.right - 18 * u - bw, strip.top + 18 * u, strip.right - 18 * u, strip.bottom - 18 * u);
             if (bmPressed != null && bmPressed.kind == BM_GUIDE) {
@@ -2599,7 +2616,8 @@ public class CompanionView extends View {
                     for (int i = 0; i < toggleBoxes.size(); i++) {
                         if (toggleBoxes.get(i).contains(x, y)) {
                             Haptics.tap(CompanionView.this, android.view.HapticFeedbackConstants.VIRTUAL_KEY);
-                            nativeCommand(toggleCmds.get(i));
+                            if (toggleCmds.get(i) == CMD_LEAVE) leaveTap();
+                            else nativeCommand(toggleCmds.get(i));
                         }
                     }
                 }
