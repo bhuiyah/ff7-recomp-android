@@ -1671,3 +1671,11 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   64), the nearest quarter turn. The only fields that compare the player's facing with exact numbers.
 - A floe that refuses a jump is the puzzle: each jump raises or sinks the floes around (bank 5, 7..31), and a sunken one can't be jumped to.
 - Thor, a pack save moved to the floes: 2.0.67 faced right and jumped left; 2.0.68 off-axis stick, all four ways right; the D-pad as before.
+
+## 2.0.71: BOOST among the on-screen controls (#159, FF9Recomp's #44)
+- TouchControls' BOOST opens a row: Speed, Slow motion, No battles, Battle+ (companion.cpp's commands 1, 6, 4, 5), with values
+  from the panels' state. BoostLayout (from FF9Recomp) places the row; upright it becomes two by two.
+- placeBoost(): layouts saved before it can have something under START, so BOOST takes the first free place of a few. It is
+  left out when a group is kept on the screen, so that saved layouts don't move. Not in Split (the panels have the switches).
+- Tested on the Thor with the game (row, extras, a moved layout, hidden); Portrait and Split only on an emulator with the stub
+  libff7.so, since the Thor's firmware keeps its top screen sideways.

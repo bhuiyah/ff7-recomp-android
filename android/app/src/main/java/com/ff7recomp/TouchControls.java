@@ -39,6 +39,11 @@ import android.view.View;
  * GitHub #98: each button, the D-pad and each stick can also be moved and sized on its own (the
  * layout's "I:" part), the editor can snap to a grid, the pad can fade out after a while without
  * a touch (setAutoHide), and presses vibrate as Settings > On-screen controls says (Haptics).
+ *
+ * BOOST (under START, GitHub #159, as FF9Recomp's): opens a row of the game boosters, speed, slow
+ * motion, no random battles and Battle+, each showing what it is now; a tap switches it (the
+ * panels' commands, src/ffnx_port/companion.cpp) and BOOST again closes the row. It is not a button
+ * of the game's pad. Not in Split: the panels beside the pad have the same switches.
  */
 final class TouchControls extends View {
     interface Listener { void pad(int buttons, int lt, int rt, int lx, int ly, int rx, int ry); }
@@ -48,6 +53,7 @@ final class TouchControls extends View {
     private static final int CIRCLE = 0x2000, CROSS = 0x1000, SQUARE = 0x4000, TRIANGLE = 0x8000;
     private static final int L3 = 0x0040, R3 = 0x0080;
     private static final int L2 = 1 << 20, R2 = 1 << 21;    // triggers: sent as analog values
+    private static final int BOOST = 1 << 22;               // the boosters' row (#159), not a pad button
 
     private static final class Btn {
         final int bit; final String label, hint; final boolean round;
@@ -62,18 +68,43 @@ final class TouchControls extends View {
             l1 = new Btn(L1, "L1", "", false), l2 = new Btn(L2, "L2", "", false),
             r1 = new Btn(R1, "R1", "", false), r2 = new Btn(R2, "R2", "", false),
             select = new Btn(SELECT, "SELECT", "", false), start = new Btn(START, "START", "", false),
-            l3 = new Btn(L3, "L3", "", false), r3 = new Btn(R3, "R3", "", false);
-    private final Btn[] base = { a, b, x, y, l1, l2, r1, r2, select, start },
-            withExtra = { a, b, x, y, l1, l2, r1, r2, select, start, l3, r3 };
+            l3 = new Btn(L3, "L3", "", false), r3 = new Btn(R3, "R3", "", false),
+            boost = new Btn(BOOST, "BOOST", "", false);
+    private final Btn[] base = { a, b, x, y, l1, l2, r1, r2, select, start, boost },
+            withExtra = { a, b, x, y, l1, l2, r1, r2, select, start, l3, r3, boost };
     private Btn[] buttons = base;
+
+    // the boosters' row (#159): the panels' commands and what each shows (boostValue)
+    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+" };
+    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS };
+    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF() };
+    private boolean boostOpen;
+    private final Runnable boostRefresh = new Runnable() {
+        @Override public void run() {
+            if (!isShown()) boostOpen = false;     // a controller took over, or the app went away
+            if (!boostOpen) return;
+            invalidate();
+            postDelayed(this, 500);
+        }
+    };
+
+    private void setBoostOpen(boolean on) {
+        boostOpen = on;
+        removeCallbacks(boostRefresh);
+        if (on) post(boostRefresh);
+        invalidate();
+    }
+
+    /** Not on the screen: hidden (#88), or BOOST in Split. */
+    private boolean gone(Btn btn) { return btn.hidden || (btn == boost && passThrough); }
 
     // Buttons shown (GitHub #88): what each entry of the list is called in the "touch_hidden"
     // setting (the hidden ones, separated by commas) and on the screen
-    static final String[] NAMES = { "DPAD", "A", "B", "X", "Y", "L1", "L2", "R1", "R2", "SELECT", "START", "L3", "R3", "STICK" };
+    static final String[] NAMES = { "DPAD", "A", "B", "X", "Y", "L1", "L2", "R1", "R2", "SELECT", "START", "BOOST", "L3", "R3", "STICK" };
     static final String[] TITLES = { "D-pad", "A (OK)", "B (Back)", "X", "Y (Menu)", "L1", "L2", "R1", "R2", "SELECT", "START",
-            "L3", "R3", "Right stick" };
+            "BOOST (speed, battles)", "L3", "R3", "Right stick" };
     /** How many of them there are without the right stick, L3 and R3 (#62). */
-    static final int NAMES_BASE = 11;
+    static final int NAMES_BASE = 12;
     private boolean padHidden, stickHidden;
 
     /** What the D-pad looks like (GitHub #147, "touch_dpad"); it is pressed the same way in each. */
@@ -94,6 +125,7 @@ final class TouchControls extends View {
         stickHidden = s.contains("STICK");
         for (Btn btn : withExtra) btn.hidden = s.contains(btn.label);
         if (stickHidden) rStick.release();
+        if (boost.hidden) setBoostOpen(false);
         if (getWidth() > 0) { place(getWidth(), getHeight()); invalidate(); }
     }
 
@@ -131,7 +163,7 @@ final class TouchControls extends View {
     // lands on no button goes through to them, and the panels are told where the pad's sides end.
     private boolean passThrough;
     private Runnable onPlaced;
-    void setPassThrough(boolean on) { passThrough = on; }
+    void setPassThrough(boolean on) { passThrough = on; if (on) setBoostOpen(false); }
     void setOnPlaced(Runnable r) { onPlaced = r; }
     private boolean narrow;
     /** Split: the panels go above the pad rather than between its sides (see place). */
@@ -307,7 +339,7 @@ final class TouchControls extends View {
         if (name.equals("STICK")) return stick();
         if (name.equals("LSTICK")) return leftStick;
         Btn btn = btnNamed(name);
-        if (btn == null || btn.hidden) return false;
+        if (btn == null || gone(btn)) return false;
         for (Btn s : buttons) if (s == btn) return true;
         return false;
     }
@@ -369,9 +401,10 @@ final class TouchControls extends View {
     }
 
     /** place(): each item's own move and size, after the groups, kept on the screen. */
-    private void placeItems(int w, int h) {
+    private void placeItems(int w, int h, boolean boostItem) {
         for (java.util.Map.Entry<String, float[]> en : items.entrySet()) {
             String name = en.getKey();
+            if (name.equals(boost.label) != boostItem) continue;   // BOOST after the others (placeBoost)
             float[] v = en.getValue();
             if (name.equals("DPAD")) padR *= v[2];
             else if (name.equals("STICK") || name.equals("LSTICK")) (name.equals("STICK") ? rStick : lStick).r *= v[2];
@@ -392,6 +425,43 @@ final class TouchControls extends View {
         }
     }
 
+    /** BOOST (#159): under START (R3). A layout saved before it existed can have something else
+     *  there, or no room below: then the first free place of a few near by. START's group is where
+     *  its own offset put it, without the single buttons' moves. */
+    private void placeBoost(int w, int h, RectF startHome, RectF selectHome, RectF rTop) {
+        float pw = boost.r.width(), ph = boost.r.height(), g = unit * 0.2f;
+        float below = boost.r.top - startHome.top;
+        float[][] at = {
+            { boost.r.left, boost.r.top },
+            { startHome.left - g - pw, startHome.top },
+            { startHome.left, rTop.top - g - ph },
+            { selectHome.left, selectHome.top + below },
+            { selectHome.right + g, selectHome.top },
+            { (w - pw) / 2, unit * 0.25f },
+        };
+        java.util.List<RectF> others = new java.util.ArrayList<>();
+        for (Btn btn : buttons) if (btn != boost && !gone(btn)) others.add(btn.r);
+        for (String n : new String[] { "DPAD", "STICK", "LSTICK" }) { RectF r = itemBounds(n); if (r != null) others.add(r); }
+        float[] pick = null;
+        for (float[] p : at) {
+            RectF r = new RectF(p[0], p[1], p[0] + pw, p[1] + ph);
+            boolean free = r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h;
+            for (RectF o : others) free &= !RectF.intersects(r, o);
+            if (free) { pick = p; break; }
+        }
+        if (pick == null) pick = new float[] { Math.max(0, Math.min(w - pw, at[0][0])), Math.max(0, Math.min(h - ph, at[0][1])) };
+        boost.r.offsetTo(pick[0], pick[1]);
+        placeItems(w, h, true);
+        // the row it opens: at the top between the shoulders if the names fit, else lower down
+        float nameW = 0;
+        for (String n : BOOST_NAMES) nameW = Math.max(nameW, small.measureText(n));
+        others.add(boost.r);
+        float[][] shown = new float[others.size()][];
+        for (int i = 0; i < shown.length; i++) { RectF o = others.get(i); shown[i] = new float[] { o.left, o.top, o.right, o.bottom }; }
+        float[][] row = BoostLayout.place(w, unit, nameW, unit * 0.25f, unit * 1.1f, shown);
+        for (int i = 0; i < 4; i++) boostRects[i].set(row[i][0], row[i][1], row[i][2], row[i][3]);
+    }
+
     /** The item a finger at (px, py) picks in "one by one" mode. */
     private String itemAt(float px, float py) {
         for (String name : new String[] { "LSTICK", "STICK", "DPAD" }) {
@@ -401,7 +471,7 @@ final class TouchControls extends View {
         String best = null;
         float bestD = Float.MAX_VALUE;
         for (Btn btn : buttons) {
-            if (btn.hidden) continue;
+            if (gone(btn)) continue;
             RectF r = new RectF(btn.r);
             r.inset(-unit * 0.2f, -unit * 0.2f);
             if (!r.contains(px, py)) continue;
@@ -473,6 +543,9 @@ final class TouchControls extends View {
         float py3 = py + ph + unit * 0.2f;
         l3.r.set(m, py3, m + pw, py3 + ph);
         r3.r.set(w - m - pw, py3, w - m, py3 + ph);
+        // BOOST under START, under R3 with the extras (#159)
+        float pyb = (extra ? py3 : py) + ph + unit * 0.2f;
+        boost.r.set(w - m - pw, pyb, w - m, pyb + ph);
         // the right stick, above the face buttons (#62)
         rStick.r = unit * 0.85f;
         rStick.homeX = fx;
@@ -485,7 +558,7 @@ final class TouchControls extends View {
         offsetScale(w, h);
         for (int gi = 0; gi < GROUPS; gi++) {
             shift(gi, groupOff[2 * gi] * offW, groupOff[2 * gi + 1] * offH);
-            RectF r = bounds(gi);
+            RectF r = bounds(gi, false);   // without BOOST: a saved layout's group stays where it was
             if (r == null) continue;
             float dx = r.left < 0 ? -r.left : r.right > w ? w - r.right : 0;
             float dy = r.top < 0 ? -r.top : r.bottom > h ? h - r.bottom : 0;
@@ -497,7 +570,9 @@ final class TouchControls extends View {
                 }
             }
         }
-        placeItems(w, h);   // each button's own move and size (#98)
+        RectF startHome = new RectF(start.r), selectHome = new RectF(select.r), rTop = new RectF(r1.r);
+        placeItems(w, h, false);   // each button's own move and size (#98)
+        placeBoost(w, h, startHome, selectHome, rTop);
         // Split on a narrow screen (a foldable's cover screen held upright): the panels between
         // the pad's sides would be a thin column, so they go above the pad instead, the shoulder
         // groups brought down from the strip's top to sit just above the D-pad and face buttons.
@@ -543,7 +618,7 @@ final class TouchControls extends View {
         switch (g) {
             case G_FACE: return new Btn[] { a, b, x, y };
             case G_LEFT: return extra ? new Btn[] { l2, l1, select, l3 } : new Btn[] { l2, l1, select };
-            case G_RIGHT: return extra ? new Btn[] { r1, r2, start, r3 } : new Btn[] { r1, r2, start };
+            case G_RIGHT: return extra ? new Btn[] { r1, r2, start, r3, boost } : new Btn[] { r1, r2, start, boost };
             default: return new Btn[0];
         }
     }
@@ -559,14 +634,16 @@ final class TouchControls extends View {
     }
 
     /** Where a group's shown buttons are; null when all of them are hidden (#88). */
-    private RectF bounds(int g) {
+    private RectF bounds(int g) { return bounds(g, true); }
+
+    private RectF bounds(int g, boolean withBoost) {
         if (g == G_PAD) return padHidden ? null : new RectF(padX - padR, padY - padR, padX + padR, padY + padR);
         if (g == G_STICK || g == G_LSTICK) {
             Stick st = g == G_STICK ? rStick : lStick;
             return !shown(st) ? null : new RectF(st.homeX - st.r, st.homeY - st.r, st.homeX + st.r, st.homeY + st.r);
         }
         RectF r = null;
-        for (Btn btn : members(g)) { if (btn.hidden) continue; if (r == null) r = new RectF(btn.r); else r.union(btn.r); }
+        for (Btn btn : members(g)) { if (gone(btn) || (btn == boost && !withBoost)) continue; if (r == null) r = new RectF(btn.r); else r.union(btn.r); }
         return r;
     }
 
@@ -655,9 +732,10 @@ final class TouchControls extends View {
             c.drawCircle(kx, ky, kr, line);
             c.drawText(st.label, kx, ky - (text.descent() + text.ascent()) / 2, text);
         }
+        if (boostOpen && !editing) drawBoosters(c);
         for (Btn btn : buttons) {
-            if (btn.hidden) continue;
-            boolean on = (state & btn.bit) != 0;
+            if (gone(btn)) continue;
+            boolean on = btn == boost ? boostOpen : (state & btn.bit) != 0;
             fill.setColor(on ? 0x90FFFFFF : 0x26FFFFFF);
             float cy = btn.r.centerY() - (text.descent() + text.ascent()) / 2;
             if (btn.round) {
@@ -677,6 +755,52 @@ final class TouchControls extends View {
                 c.drawText(btn.label, btn.r.centerX(), btn.r.centerY() - (p.descent() + p.ascent()) / 2, p);
             }
         }
+    }
+
+    /** The boosters' row (#159), each with what it is now, from the game's state for the panels. */
+    private void drawBoosters(Canvas c) {
+        org.json.JSONObject st;
+        try { st = new org.json.JSONObject(CompanionView.nativeState()); } catch (org.json.JSONException e) { st = new org.json.JSONObject(); }
+        for (int i = 0; i < 4; i++) {
+            RectF r = boostRects[i];
+            String v = boostValue(i, st);
+            fill.setColor(v != null ? 0xB0C89B28 : 0x80000000);
+            float rr = r.height() / 2;
+            c.drawRoundRect(r, rr, rr, fill);
+            c.drawRoundRect(r, rr, rr, line);
+            c.drawText(BOOST_NAMES[i], r.centerX(), r.centerY() - unit * 0.04f, small);
+            c.drawText(v != null ? v : "OFF", r.centerX(), r.centerY() + unit * 0.24f, small);
+        }
+    }
+
+    /** What a booster is on: "2×", "0.5×", "ON"; null when it is off. */
+    private static String boostValue(int i, org.json.JSONObject st) {
+        int slow = st.optInt("slow");   // a percentage, 0 when not slowed down
+        switch (i) {
+            case 0: { String x = st.optString("speedx", "1"); return slow > 0 || x.equals("1") ? null : x + "×"; }
+            case 1: return slow > 0 ? slow / 100f + "×" : null;
+            case 2: return st.optInt("noenc") != 0 ? "ON" : null;
+            default: return st.optInt("bplus") != 0 ? "ON" : null;
+        }
+    }
+
+    /** A finger came down at (px, py): BOOST opens or closes the row, a booster in it is switched. */
+    private void boostTap(float px, float py) {
+        int i = boosterAt(px, py);
+        if (i >= 0) {
+            CompanionView.nativeCommand(BOOST_CMDS[i]);
+            // the game writes its state ten times a second
+            removeCallbacks(boostRefresh);
+            postDelayed(boostRefresh, 150);
+        } else if (hit(px, py) == BOOST) setBoostOpen(!boostOpen);
+        else return;
+        Haptics.tap(this, HapticFeedbackConstants.KEYBOARD_TAP);
+    }
+
+    /** The open row's booster there, or -1. */
+    private int boosterAt(float px, float py) {
+        for (int i = 0; boostOpen && i < 4; i++) if (boostRects[i].contains(px, py)) return i;
+        return -1;
     }
 
     /** The D-pad as a cross (#147): one outline, a circle in the middle, pressed arms lighter. */
@@ -729,7 +853,7 @@ final class TouchControls extends View {
     private float shownMul = 1f;
     private android.animation.ValueAnimator fade;
     private final Runnable fadeOut = () -> {
-        if (state != 0 || lStick.pointer >= 0 || rStick.pointer >= 0) { scheduleHide(); return; }
+        if (state != 0 || lStick.pointer >= 0 || rStick.pointer >= 0 || boostOpen) { scheduleHide(); return; }
         animateShown(0f, 600);
     };
 
@@ -759,7 +883,7 @@ final class TouchControls extends View {
     protected void onAttachedToWindow() { super.onAttachedToWindow(); scheduleHide(); }
 
     @Override
-    protected void onDetachedFromWindow() { removeCallbacks(fadeOut); if (fade != null) fade.cancel(); super.onDetachedFromWindow(); }
+    protected void onDetachedFromWindow() { boostOpen = false; removeCallbacks(boostRefresh); removeCallbacks(fadeOut); if (fade != null) fade.cancel(); super.onDetachedFromWindow(); }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
@@ -778,13 +902,15 @@ final class TouchControls extends View {
         if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_POINTER_UP) lifted = e.getActionIndex();
         float oldLx = lStick.knobX, oldLy = lStick.knobY, oldRx = rStick.knobX, oldRy = rStick.knobY;
         boolean grabbed = false, wasHeld = lStick.pointer >= 0 || rStick.pointer >= 0;
+        if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN)
+            boostTap(e.getX(e.getActionIndex()), e.getY(e.getActionIndex()));   // #159
         // a stick: a finger that lands on it (floating: in its area) holds it until it lifts,
         // wherever it slides
         if (act == MotionEvent.ACTION_CANCEL) { lStick.release(); rStick.release(); }
         else {
             if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) {
                 int i = e.getActionIndex();
-                Stick st = stickAt(e.getX(i), e.getY(i));
+                Stick st = boosterAt(e.getX(i), e.getY(i)) >= 0 ? null : stickAt(e.getX(i), e.getY(i));
                 if (st != null && st.pointer < 0) {
                     st.pointer = e.getPointerId(i);
                     if (floating) { st.x = e.getX(i); st.y = e.getY(i); }
@@ -807,13 +933,13 @@ final class TouchControls extends View {
             for (int i = 0; i < e.getPointerCount(); i++) {
                 int id = e.getPointerId(i);
                 if (i == lifted || id == lStick.pointer || id == rStick.pointer) continue;
-                s |= hit(e.getX(i), e.getY(i));
+                if (boosterAt(e.getX(i), e.getY(i)) < 0) s |= hit(e.getX(i), e.getY(i));
             }
         }
         boolean held = lStick.pointer >= 0 || rStick.pointer >= 0;
         boolean stickMoved = lStick.knobX != oldLx || lStick.knobY != oldLy || rStick.knobX != oldRx || rStick.knobY != oldRy;
         if (s != state || stickMoved || grabbed || held != wasHeld) {
-            if ((s & ~state) != 0 || grabbed) Haptics.tap(this, HapticFeedbackConstants.KEYBOARD_TAP);   // #98
+            if ((s & ~state & ~BOOST) != 0 || grabbed) Haptics.tap(this, HapticFeedbackConstants.KEYBOARD_TAP);   // #98
             state = s;
             // XInput: Y points up, the screen's down
             listener.pad(s & 0xFFFF, (s & L2) != 0 ? 255 : 0, (s & R2) != 0 ? 255 : 0,
@@ -898,8 +1024,8 @@ final class TouchControls extends View {
         return null;
     }
 
-    /** A button or a stick is there. */
-    boolean takes(float px, float py) { return hit(px, py) != 0 || stickAt(px, py) != null; }
+    /** A button, a stick or an open booster is there. */
+    boolean takes(float px, float py) { return hit(px, py) != 0 || stickAt(px, py) != null || boosterAt(px, py) >= 0; }
 
     /** What a finger at (px, py) presses. */
     private int hit(float px, float py) {
@@ -923,7 +1049,7 @@ final class TouchControls extends View {
         Btn best = null;
         float bestD = Float.MAX_VALUE;
         for (Btn btn : buttons) {
-            if (btn.hidden) continue;
+            if (gone(btn)) continue;
             RectF r = btn.r;
             float grow = btn.round ? unit * 0.25f : unit * 0.15f;  // a little forgiveness around each
             if (px < r.left - grow || px > r.right + grow || py < r.top - grow || py > r.bottom + grow) continue;

@@ -51,7 +51,7 @@ and I would rather you know before you install it.
 - English, French, German or Spanish (**Settings** → **Sound and text**), from the languages
   your Steam copy includes. Mods that replace text stay in their own language (most are English).
 - On-screen touch controls for devices with one screen and no controller (D-pad, A/B/X/Y,
-  L1/L2/R1/R2, Start/Select); they hide when a controller is used. **Controls** → **On-screen
+  L1/L2/R1/R2, Start/Select, and BOOST for speed, slow motion, no battles and Battle+); they hide when a controller is used. **Controls** → **On-screen
   controls**: Automatic, Always or Off, their size and place, the D-pad's style, and which buttons are shown.
 - On screens wider than 16:9 (most phones), **Settings** → **Picture** → **16:9, stretched to fill** removes the
   black bars at the sides.
