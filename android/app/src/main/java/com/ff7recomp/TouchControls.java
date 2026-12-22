@@ -75,9 +75,9 @@ final class TouchControls extends View {
     private Btn[] buttons = base;
 
     // the boosters' row (#159): the panels' commands and what each shows (boostValue)
-    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+" };
-    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS };
-    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF() };
+    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+", "Auto battle" };
+    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS, Hotkeys.AUTO };
+    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF(), new RectF() };
     private boolean boostOpen;
     private final Runnable boostRefresh = new Runnable() {
         @Override public void run() {
@@ -458,8 +458,8 @@ final class TouchControls extends View {
         others.add(boost.r);
         float[][] shown = new float[others.size()][];
         for (int i = 0; i < shown.length; i++) { RectF o = others.get(i); shown[i] = new float[] { o.left, o.top, o.right, o.bottom }; }
-        float[][] row = BoostLayout.place(w, unit, nameW, unit * 0.25f, unit * 1.1f, shown);
-        for (int i = 0; i < 4; i++) boostRects[i].set(row[i][0], row[i][1], row[i][2], row[i][3]);
+        float[][] row = BoostLayout.place(w, unit, nameW, unit * 0.25f, unit * 1.1f, boostRects.length, shown);
+        for (int i = 0; i < boostRects.length; i++) boostRects[i].set(row[i][0], row[i][1], row[i][2], row[i][3]);
     }
 
     /** The item a finger at (px, py) picks in "one by one" mode. */
@@ -761,7 +761,7 @@ final class TouchControls extends View {
     private void drawBoosters(Canvas c) {
         org.json.JSONObject st;
         try { st = new org.json.JSONObject(CompanionView.nativeState()); } catch (org.json.JSONException e) { st = new org.json.JSONObject(); }
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < boostRects.length; i++) {
             RectF r = boostRects[i];
             String v = boostValue(i, st);
             fill.setColor(v != null ? 0xB0C89B28 : 0x80000000);
@@ -780,7 +780,8 @@ final class TouchControls extends View {
             case 0: { String x = st.optString("speedx", "1"); return slow > 0 || x.equals("1") ? null : x + "×"; }
             case 1: return slow > 0 ? slow / 100f + "×" : null;
             case 2: return st.optInt("noenc") != 0 ? "ON" : null;
-            default: return st.optInt("bplus") != 0 ? "ON" : null;
+            case 3: return st.optInt("bplus") != 0 ? "ON" : null;
+            default: return st.optInt("auto") != 0 ? "ON" : null;
         }
     }
 
@@ -799,7 +800,7 @@ final class TouchControls extends View {
 
     /** The open row's booster there, or -1. */
     private int boosterAt(float px, float py) {
-        for (int i = 0; boostOpen && i < 4; i++) if (boostRects[i].contains(px, py)) return i;
+        for (int i = 0; boostOpen && i < boostRects.length; i++) if (boostRects[i].contains(px, py)) return i;
         return -1;
     }
 

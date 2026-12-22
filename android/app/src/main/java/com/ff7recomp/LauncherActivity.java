@@ -1989,7 +1989,7 @@ public class LauncherActivity extends Activity {
                 "One button of your own that changes the speed in the game, in the steps of Speed button. The game no longer gets that button.",
                 v -> askHotkey(Hotkeys.SPEED, "Speed up / down", this::refresh)));
         col.addView(valueRow("All hotkeys and shortcuts", "Controls > Shortcuts",
-                "A button of your own for slow motion, random battles, Battle+, save and load state, the panels and the DS view.",
+                "A button of your own for slow motion, random battles, Battle+, auto battle, save and load state, the panels and the DS view.",
                 v -> showTab("controls", 0)));
         CheckBox noBattles = new CheckBox(this);
         noBattles.setText("No random battles\nScripted battles and bosses still happen.");
@@ -2204,6 +2204,14 @@ public class LauncherActivity extends Activity {
             if (prefs.getBoolean("ds_view", true) == dsStyle) rb.setChecked(true);
         }
         col.addView(styleGroup);
+        CheckBox dsFill = new CheckBox(this);   // #160
+        dsFill.setText("Stretch the DS view to fill the second screen\nFor second screens of another shape than the AYN Thor's, such as 4:3: "
+                + "no black bars, the picture a little wider or taller. The panels always fill it");
+        dsFill.setTextColor(TEXT);
+        dsFill.setTextSize(16);
+        dsFill.setChecked(prefs.getBoolean("ds_fill", false));
+        dsFill.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("ds_fill", on).apply());
+        col.addView(dsFill);
         CheckBox dsBelow = new CheckBox(this);   // #145
         dsBelow.setText("DS view on one screen too\nIn the Portrait and Split layouts, the area below the game shows the DS view instead of the panels. "
                 + "Side by side keeps the panels, except held upright");
@@ -3883,6 +3891,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
                     .putExtra("ds_view", prefs.getBoolean("ds_view", true))
+                    .putExtra("ds_fill", prefs.getBoolean("ds_fill", false))   // #160
                     .putExtra("ds_view_below", prefs.getBoolean("ds_view_below", false))   // #145
                     .putExtra("battle_menu_full", prefs.getBoolean("battle_menu_full", false))
                     .putExtra("crt_filter", prefs.getBoolean("crt_filter", false))
@@ -5445,6 +5454,7 @@ public class LauncherActivity extends Activity {
             { "Slow motion", "", Hotkeys.SLOW },
             { "Random battles on / off", "L3 then A", Hotkeys.BATTLES },
             { "Battle+ on / off", "L3 then B", Hotkeys.BPLUS },
+            { "Auto battle on / off", "", Hotkeys.AUTO },
             { "Save state", "Select + L1", Hotkeys.SAVE },
             { "Load state", "Select + R1", Hotkeys.LOAD },
         };

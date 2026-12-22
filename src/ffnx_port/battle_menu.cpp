@@ -43,6 +43,7 @@
 extern char *kernel2_sections[20];
 extern uint32_t kernel2_section_counter;
 extern "C" void ff7_platform_pad_inject(unsigned short buttons);   // src/android
+extern "C" int ff7_booster_auto;
 
 namespace {
 
@@ -127,7 +128,7 @@ constexpr int k_hold = 4, k_gap = 7, k_max_steps = 90;   // 90 steps of 11 frame
 // if the window hasn't changed k_settle frames later it is pressed again, for about 4 seconds.
 constexpr int k_settle = 20, k_final_tries = 12;
 
-enum Goal { G_NONE, G_CMD, G_CHANGE, G_DEFEND, G_LIST, G_TARGET, G_BACK, G_ALL };
+enum Goal { G_NONE, G_CMD, G_CHANGE, G_DEFEND, G_LIST, G_TARGET, G_BACK, G_ALL, G_OK };
 struct Steer {
     Goal goal = G_NONE;
     int a = 0, b = 0;          // G_CMD: column, row; G_LIST: index; G_TARGET: actor
@@ -147,7 +148,91 @@ void press(unsigned short b, bool fin) {
     if (fin) { g.fin_st = rd<int16_t>(k_state); g.fin_slot = rd<uint8_t>(k_slot); }
 }
 
+// The list entries that exist, in the game's places (the bottom screen draws only these).
+std::vector<int> shown_entries(int st, int slot) {
+    std::vector<int> v;
+    const uint32_t rec = k_rec + k_rec_stride * (uint32_t)slot;
+    if (st == 5) {
+        for (int i = 0; i < 320; i++) if (rd<uint16_t>(k_items + 6 * i) != 0xFFFF) v.push_back(i);
+    } else if (st == 0x18) {
+        for (int i = 0; i < 8; i++) {
+            const uint8_t l = rd<uint8_t>(rec + 0xAC + i);
+            if (l == 0x7F || l == 0xFF) break;
+            if (limit_learned(slot, i)) v.push_back(i);
+        }
+    } else if (st == 4 || st == 6 || st == 7) {
+        const uint32_t base = st == 6 ? 0x108 : st == 7 ? 0x2C8 : 0x348;
+        const int n = st == 6 ? 56 : st == 7 ? 16 : 24;
+        for (int i = 0; i < n; i++) if (rd<uint8_t>(rec + base + 8 * i) != 0xFF) v.push_back(i);
+    }
+    return v;
+}
+
+// ---- Auto battle (GitHub #161) -----------------------------------------------------------
+// While it is on, whoever's command menu opens attacks by itself: the menu's first command (Attack, or
+// what a materia put in its place: Slash-All, Flash, 4x-Cut...) on an enemy; with the Limit gauge full
+// the game has Limit there, and the last learned one of the list is used. Everything goes through the
+// steering above, so it is the game's own menu that is used. The player's own buttons and taps
+// come first: it waits k_auto_wait_ms after the last one, and never touches a list the player opened.
+constexpr long long k_auto_wait_ms = 3000;
+constexpr int k_auto_delay = 6;                // frames between two of its moves: the windows open and close
+std::atomic<long long> g_player_ms{ -1000000 };
+int g_auto_own = -1;                           // the party slot whose command it chose, until the turn is over
+bool g_auto_limit;                             // ... and that command was Limit
+int g_auto_timer, g_auto_closed;
+
+long long now_ms() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void auto_tick() {
+    struct game_mode *m = getmode_cached();
+    if (!m || m->driver_mode != MODE_BATTLE) { g_auto_own = -1; return; }
+    const int st = rd<int16_t>(k_state), slot = rd<uint8_t>(k_slot);
+    // nobody choosing; not at once, a window may close for a few frames before the next opens (the reels)
+    if (st < 0 || slot >= 3) { if (++g_auto_closed > 10) g_auto_own = -1; return; }
+    g_auto_closed = 0;
+    if (g.goal != G_NONE) return;
+    if (now_ms() - g_player_ms.load() < k_auto_wait_ms) { g_auto_timer = k_auto_delay; return; }
+    if (--g_auto_timer > 0) return;
+    g_auto_timer = k_auto_delay;
+    Steer s;
+    if (st >= 1 && st <= 3) {                  // the command menu (2, 3: the hand on Change, Defend)
+        const uint32_t cmds = k_rec + k_rec_stride * (uint32_t)slot + 0x4C;
+        int i = 0;
+        while (i < 16 && rd<uint8_t>(cmds + 6 * i) == 0xFF) i++;
+        if (i == 16) return;
+        g_auto_own = slot;
+        g_auto_limit = rd<uint8_t>(cmds + 6 * i) == 0x14;
+        s.goal = G_CMD; s.a = i / 4; s.b = i % 4;
+        g = s;
+        return;
+    }
+    if (g_auto_own != slot || (st >= 4 && st <= 7)) { g_auto_own = -1; return; }   // the player's own choice
+    if (st == 0x18) {
+        const std::vector<int> v = shown_entries(st, slot);
+        if (v.empty()) return;
+        s.goal = G_LIST; s.a = v.back(); s.state = st;
+    } else if (st == 0) {
+        const int cur = rd<uint8_t>(k_tgt_actor);
+        const uint16_t mask = rd<uint16_t>(k_tgt_mask);
+        s.goal = G_TARGET; s.a = cur;
+        // an attack never on the party's own side; a Limit where the game aims it (Healing Wind)
+        if (!g_auto_limit && cur < 4)
+            for (int a = 4; a < 10; a++) if (mask & (1u << a)) { s.a = a; break; }
+        if (rd<uint8_t>(k_tgt_mode) & 4) s.goal = G_OK;                                  // all of them: just OK
+    } else {                                   // Tifa's and Cait Sith's reels: OK stops each
+        g_auto_timer = 20;
+        s.goal = G_OK;
+    }
+    g = s;
+}
+
 }  // namespace
+
+extern "C" { int ff7_booster_auto = 0; }       // boosters.cpp switches it
+// The player pressed something (src/android's pad, a tap on the bottom screen's battle menu).
+extern "C" void ff7_bm_player_input() { g_player_ms.store(now_ms()); }
 
 // From CompanionView (any thread): kind 1 command (a column, b row), 2 Change, 3 Defend,
 // 4 list entry (a index, b the window it was tapped in), 5 target (a actor), 6 Back,
@@ -155,6 +240,7 @@ void press(unsigned short b, bool fin) {
 extern "C" void ff7_bm_tap(int kind, int a, int b) {
     Steer s;
     s.goal = (Goal)kind; s.a = a; s.b = b; s.state = b;
+    ff7_bm_player_input();
     g = s;
 }
 
@@ -283,6 +369,7 @@ extern "C" void ff7_bm_tick() {
         g_held = false;
         if (s.goal != G_NONE) { s.phase = 2; s.timer = k_gap; }   // the game sees it up before the next press
     }
+    if (ff7_booster_auto) auto_tick();        // its next move becomes the goal (#161)
     if (s.goal == G_NONE) return;
     if (s.phase == 1) {                       // holding a button
         if (--s.timer > 0) return;
@@ -347,6 +434,10 @@ extern "C" void ff7_bm_tick() {
         press(PAD_OK, true);
         return;
     }
+    case G_OK:                                // OK once, held and let go as any press (auto battle)
+        if (s.steps > 1) { s.goal = G_NONE; return; }
+        press(PAD_OK, false);
+        return;
     case G_ALL: {
         // the action's L1 / R1 switch (target flag 8) to all, then OK
         if (st != 0 || !(rd<uint16_t>(k_tgt_flags) & 8)) { s.goal = G_NONE; return; }
@@ -416,30 +507,6 @@ extern "C" void ff7_bm_tick() {
 namespace {
 std::atomic<long long> g_layout_ms{0};   // when the bottom screen last drew the battle menu
 std::atomic<int> g_layout_per{2};        // its list entries per row
-
-long long now_ms() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
-// The list entries that exist, in the game's places (the bottom screen draws only these).
-std::vector<int> shown_entries(int st, int slot) {
-    std::vector<int> v;
-    const uint32_t rec = k_rec + k_rec_stride * (uint32_t)slot;
-    if (st == 5) {
-        for (int i = 0; i < 320; i++) if (rd<uint16_t>(k_items + 6 * i) != 0xFFFF) v.push_back(i);
-    } else if (st == 0x18) {
-        for (int i = 0; i < 8; i++) {
-            const uint8_t l = rd<uint8_t>(rec + 0xAC + i);
-            if (l == 0x7F || l == 0xFF) break;
-            if (limit_learned(slot, i)) v.push_back(i);
-        }
-    } else if (st == 4 || st == 6 || st == 7) {
-        const uint32_t base = st == 6 ? 0x108 : st == 7 ? 0x2C8 : 0x348;
-        const int n = st == 6 ? 56 : st == 7 ? 16 : 24;
-        for (int i = 0; i < n; i++) if (rd<uint8_t>(rec + base + 8 * i) != 0xFF) v.push_back(i);
-    }
-    return v;
-}
 
 void move_in_list(int st, int slot, unsigned short dir) {
     uint32_t block;

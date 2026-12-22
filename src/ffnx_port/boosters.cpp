@@ -196,6 +196,8 @@ void ff7_boosters_toggle_battle() {
     show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Battle enhancement: %s", ff7_booster_battle ? "ON" : "OFF");
 }
 
+extern "C" int ff7_booster_auto;   // battle_menu.cpp: the party attacks by itself (GitHub #161)
+
 extern "C" void ff7_boosters_command(int cmd) {
     switch (cmd) {
     case 1: {   // speed, by Settings > Game boosters > Speed button (g_speed_steps)
@@ -218,6 +220,10 @@ extern "C" void ff7_boosters_command(int cmd) {
         gamehacks.companionSetSpeed(now > 0.9 ? 0.5 : now > 0.4 ? 0.25 : 1.0);
         break;
     }
+    case 7:
+        ff7_booster_auto = !ff7_booster_auto;
+        show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Auto battle: %s", ff7_booster_auto ? "ON" : "OFF");
+        break;
     default: break;
     }
 }

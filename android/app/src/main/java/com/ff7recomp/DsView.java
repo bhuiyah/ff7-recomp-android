@@ -47,7 +47,7 @@ final class DsView {
     private Bitmap big;                                  // 3 x, for screens where a dot isn't a whole number of pixels
     private final Paint sharp = new Paint(), smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final RectF dst = new RectF();
-    private float scale = 3, left, top;
+    private float scale = 3, scaleY = 3, left, top;     // scaleY differs only when stretched to fill (#160)
 
     private int page = HOME, member, slot = -1, enemy = -1, who;
     private boolean battleBefore;
@@ -274,10 +274,15 @@ final class DsView {
         // whole dots where they fit (a dot may hang over the edge: 1240 pixels are 413 and a third)
         float fit = Math.min((vw + 2f) / W, (float) vh / H), whole = (float) Math.floor(fit);
         boolean crisp = whole >= 1 && fit - whole < 0.08f;
-        scale = crisp ? whole : fit;
+        scale = scaleY = crisp ? whole : fit;
+        if (v.dsFill() && (vw - W * scale > 2 || vh - H * scale > 2)) {
+            crisp = false;
+            scale = (float) vw / W;
+            scaleY = (float) vh / H;
+        }
         left = (int) ((vw - W * scale) / 2);
-        top = (int) ((vh - H * scale) / 2);
-        dst.set(left, top, left + W * scale, top + H * scale);
+        top = (int) ((vh - H * scaleY) / 2);
+        dst.set(left, top, left + W * scale, top + H * scaleY);
         c.drawColor(0xFF000000);
         if (crisp) { c.drawBitmap(bm, null, dst, sharp); return; }
         if (big == null) big = Bitmap.createBitmap(W * 3, H * 3, Bitmap.Config.ARGB_8888);
@@ -1024,19 +1029,22 @@ final class DsView {
         String[] l = { "Items", "Key Items", "Materia", "World map", "Missables", "Records", battle ? "Cancel" : "Menu" };
         int[] lp = { ITEMS, KEYS, MATERIA, WORLD, MISSABLE, RECORDS, -1 };
         int speed = s.optInt("speed", 1), slow = s.optInt("slow");
-        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP" };
-        int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS };
-        boolean[] on = { false, false, false, speed > 1, slow > 0, s.optInt("noenc") == 1, s.optInt("bplus") == 1 };
-        for (int i = 0; i < 7; i++) {
-            int y = 36 + i * 41;
-            if (i > 0) { rule(106, 244, y - 1); rule(258, 404, y - 1); }
-            fit(110, y + 12, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
-            if (lp[i] >= 0) hit(98, y, 152, 41, K_PAGE, lp[i], 0); else hit(98, y, 152, 41, K_MENU, 0, 0);
+        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle" };
+        int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS, CompanionView.CMD_AUTO };
+        boolean[] on = { false, false, false, speed > 1, slow > 0, s.optInt("noenc") == 1, s.optInt("bplus") == 1, s.optInt("auto") == 1 };
+        final int rh = 36;
+        for (int i = 0; i < t.length; i++) {
+            int y = 34 + i * rh;
+            if (i > 0) { if (i < l.length) rule(106, 244, y - 1); rule(258, 404, y - 1); }
+            if (i < l.length) {
+                fit(110, y + 10, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
+                if (lp[i] >= 0) hit(98, y, 152, rh, K_PAGE, lp[i], 0); else hit(98, y, 152, rh, K_MENU, 0, 0);
+            }
             if (i == 0 && !v.guideButton()) continue;
-            int ty = v.guideButton() ? y : y - 41;   // no Guide: the other tools move up
-            text(261, ty + 12, t[i], WHITE);
-            if (i > 2) right(404, ty + 12, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
-            if (i == 0) hit(253, ty, 159, 41, K_GUIDE, 0, 0); else hit(253, ty, 159, 41, K_CMD, cmd[i], 0);
+            int ty = v.guideButton() ? y : y - rh;   // no Guide: the other tools move up
+            text(261, ty + 10, t[i], WHITE);
+            if (i > 2) right(404, ty + 10, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
+            if (i == 0) hit(253, ty, 159, rh, K_GUIDE, 0, 0); else hit(253, ty, 159, rh, K_CMD, cmd[i], 0);
         }
         right(404, 337, "Close", WHITE);
         hit(300, 322, 114, 38, K_PAGE, HOME, 0);
@@ -1345,7 +1353,7 @@ final class DsView {
     // ---- touch --------------------------------------------------------------------------------
 
     boolean touch(MotionEvent e) {
-        float x = (e.getX() - left) / scale, y = (e.getY() - top) / scale;
+        float x = (e.getX() - left) / scale, y = (e.getY() - top) / scaleY;
         switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:
             pressed = null;

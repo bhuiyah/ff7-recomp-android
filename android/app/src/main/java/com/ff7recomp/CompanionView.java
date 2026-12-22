@@ -50,7 +50,7 @@ public class CompanionView extends View {
     /** The area map's geometry (src/ffnx_port/areamap.cpp), read when the snapshot's map.rev changes. */
     private static native String nativeMapGeometry();
 
-    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6, CMD_LEAVE = -1 /* handled here */;   // companion.cpp / boosters.cpp
+    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6, CMD_AUTO = 7, CMD_LEAVE = -1 /* handled here */;   // companion.cpp / boosters.cpp
     private static final int PAD_Y = 0x8000;   // Triangle: the game's main menu
 
     // FF7's menu colours
@@ -81,6 +81,7 @@ public class CompanionView extends View {
         new Button("Slow", "🐢", CMD_SLOW, 0),             // slow motion (#79)
         new Button("Battles", "🛡", CMD_BATTLES, 0),
         new Button("Battle+", "✚", CMD_BPLUS, 0),
+        new Button("Auto", "⚔", CMD_AUTO, 0),              // auto battle (#161)
     };
     private Button pressed;
     // Settings > Screen > Second screen buttons (requested in the comments): off, the panels
@@ -1633,10 +1634,10 @@ public class CompanionView extends View {
             y += 80 * u;
         }
         int speed = Math.max(1, state.optInt("speed", 1)), slow = state.optInt("slow");
-        String[] names = { "Speed", "Slow", "No battles", "Battle+" };
-        int[] cmds = { CMD_SPEED, CMD_SLOW, CMD_BATTLES, CMD_BPLUS };
-        boolean[] on = { speed > 1, slow > 0, state.optInt("noenc") == 1, state.optInt("bplus") == 1 };
-        String[] val = { speed > 1 ? state.optString("speedx", String.valueOf(speed)) + "×" : "OFF", slow > 0 ? slowText(slow) : "OFF", on[2] ? "ON" : "OFF", on[3] ? "ON" : "OFF" };
+        String[] names = { "Speed", "Slow", "No battles", "Battle+", "Auto battle" };
+        int[] cmds = { CMD_SPEED, CMD_SLOW, CMD_BATTLES, CMD_BPLUS, CMD_AUTO };
+        boolean[] on = { speed > 1, slow > 0, state.optInt("noenc") == 1, state.optInt("bplus") == 1, state.optInt("auto") == 1 };
+        String[] val = { speed > 1 ? state.optString("speedx", String.valueOf(speed)) + "×" : "OFF", slow > 0 ? slowText(slow) : "OFF", on[2] ? "ON" : "OFF", on[3] ? "ON" : "OFF", on[4] ? "ON" : "OFF" };
         float gap = 12 * u, bh = 74 * u;
         int cols = in.width() >= 4 * 250 * u + 3 * gap ? 4 : in.width() >= 2 * 250 * u + gap ? 2 : 1;   // narrow: one under another
         float bw = (in.width() - (cols - 1) * gap) / cols;
@@ -1727,7 +1728,8 @@ public class CompanionView extends View {
             boolean on = (b.cmd == CMD_SPEED && state.optInt("speed", 1) > 1)
                     || (b.cmd == CMD_SLOW && state.optInt("slow") > 0)
                     || (b.cmd == CMD_BATTLES && state.optInt("noenc") == 1)
-                    || (b.cmd == CMD_BPLUS && state.optInt("bplus") == 1);
+                    || (b.cmd == CMD_BPLUS && state.optInt("bplus") == 1)
+                    || (b.cmd == CMD_AUTO && state.optInt("auto") == 1);
             window(c, b.box.left, b.box.top, b.box.right, b.box.bottom);
             if (on) {
                 stroke.setColor(GOLD);
@@ -1856,6 +1858,10 @@ public class CompanionView extends View {
     private boolean dsBelow;
     void setDsBelow() { dsBelow = true; setDsView(true); }
     private volatile GameFont modFont;
+    /** Settings > Second screen (#160): the DS view stretched over a second screen of another shape (4:3), no bars. */
+    private boolean dsFill;
+    void setDsFill(boolean on) { dsFill = on; }
+    boolean dsFill() { return dsFill && !dsBelow; }
     boolean dsViewOn() { return ds != null; }
     boolean dsBelowSet() { return dsBelow; }
     void setDsView(boolean on) {

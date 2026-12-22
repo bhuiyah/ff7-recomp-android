@@ -223,10 +223,13 @@ extern "C" uint32_t hle_first_hwnd(void);
 extern "C" void ff7_platform_pad_autofire(int on) { g_autofire.store(on != 0); }
 
 extern "C" unsigned short ff7_bm_filter_pad(unsigned short buttons) __attribute__((weak));
+extern "C" void ff7_bm_player_input(void) __attribute__((weak));
 extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     if (index != 0) return 0;          // the Thor's built-in controls (and any paired pad) are pad 0
     std::lock_guard<std::mutex> lk(g_pad_lock);
     *out = g_pad;
+    // auto battle (#161) waits while the player presses something
+    if (ff7_bm_player_input && (out->buttons || out->lx > 12000 || out->lx < -12000 || out->ly > 12000 || out->ly < -12000)) ff7_bm_player_input();
     // Select+L1 / Select+R1 / Select+Left / Select+Right are the save-state buttons
     // (src/host/ff7_savestate.c): the game does not see those combinations.
     if ((out->buttons & 0x0020) && (out->buttons & 0x030C)) out->buttons &= (unsigned short)~0x032C;

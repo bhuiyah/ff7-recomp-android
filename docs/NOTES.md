@@ -1679,3 +1679,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   left out when a group is kept on the screen, so that saved layouts don't move. Not in Split (the panels have the switches).
 - Tested on the Thor with the game (row, extras, a moved layout, hidden); Portrait and Split only on an emulator with the stub
   libff7.so, since the Thor's firmware keeps its top screen sideways.
+
+## 2.0.72: auto battle (#161), the DS view stretched to fill a second screen (#160)
+- Auto battle = companion command 7 (ff7_booster_auto; "auto" in the snapshot). battle_menu.cpp auto_tick() sets the touch battle menu's own goals,
+  so it is the game's menu that is steered: the first command (Attack or its replacement; Limit when the gauge is full, then the last
+  learned one), an enemy as the target, OK for the reels. It waits 3 s after the player's last button, stick move or tap (ff7_bm_player_input), and
+  leaves a list the player opened alone (g_auto_own). Not kept between starts. BOOST, the deck, Extras, More and Hotkeys have it.
+- BoostLayout takes any number of boosters (a row, then three or two to a row); checked on the PC for nine screen sizes.
+- ds_fill: DsView draws with its own scale each way (scale, scaleY; touches too). Second screen only, not below the game. The panels always filled it.
+- Thor: attacks, Braver, Tifa's reels, Meteorain, Vincent's Limit, the player's D-pad first; 4:3 with `wm size 1080x1440 -d 4` (then
+  `wm size reset -d 4`). Not tried: Cait Sith's slots, a real 4:3 device.
