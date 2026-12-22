@@ -729,7 +729,7 @@ final class DsView {
     }
 
     /** The towns and other places: a mark each, and a name wherever one fits. */
-    private void places(float u, float x0, float z0, boolean asPage, boolean close, JSONArray ve) {
+    private void places(float u, float x0, float z0, boolean asPage, boolean close, JSONArray ve, boolean sea) {
         int n = WorldPlaces.ALL.length;
         float[] sx = new float[n], sy = new float[n], w = new float[n];
         List<float[]> busy = new ArrayList<>();
@@ -747,16 +747,37 @@ final class DsView {
             WorldPlaces.Place q = WorldPlaces.ALL[i];
             sx[i] = (q.x - x0) / u; sy[i] = (q.z - z0) / u; w[i] = art.small.width(q.name);
         }
-        float[][] at = WorldPlaces.names(sx, sy, w, 10, 4, new float[] { 3, 3, W - 3, H - 3 }, busy);
+        boolean[] been = WorldPlaces.been(s, v.visits()), on = new boolean[n];
+        for (int i = 0; i < n; i++) on[i] = WorldPlaces.shown(WorldPlaces.ALL[i], sea, s);
+        float[][] at = WorldPlaces.names(sx, sy, w, 10, 4, new float[] { 3, 3, W - 3, H - 3 }, busy, on, been);
         for (int i = 0; i < n; i++) {
+            if (!on[i]) continue;
             int X = (int) sx[i], Y = (int) sy[i], k = WorldPlaces.ALL[i].kind, r = k == WorldPlaces.TOWN ? 3 : 2;
             for (int j = -r - 1; j <= r + 1; j++) for (int m = -r - 1; m <= r + 1; m++) {
                 boolean edge = Math.abs(j) > r || Math.abs(m) > r;
-                if (Math.abs(j) + Math.abs(m) <= 2 * r) dot(X + m, Y + j, edge ? 0x101828 : k == WorldPlaces.TOWN ? 0xFF8A3C : k == WorldPlaces.PLACE ? 0xF0E6C8 : 0x9CD8FF);
+                if (Math.abs(j) + Math.abs(m) <= 2 * r) dot(X + m, Y + j, edge ? 0x101828 : k == WorldPlaces.TOWN ? 0xFF8A3C : k == WorldPlaces.PLACE ? 0xF0E6C8 : k == WorldPlaces.SEA ? 0x50E6D2 : 0x9CD8FF);
             }
         }
         for (int i = 0; i < n; i++) if (at[i] != null)
             write(art.small, (int) at[i][0], (int) at[i][1] + 1, WorldPlaces.ALL[i].name, WorldPlaces.ALL[i].kind == WorldPlaces.TOWN ? WHITE : 0xD8DCE8, true);
+        for (String key : WorldPlaces.next(s, been)) {                              // where the story goes on
+            WorldPlaces.Place q = WorldPlaces.of(key);
+            if (q == null) continue;
+            float X = (q.x - x0) / u, Y = (q.z - z0) / u;
+            float cx = Math.max(16, Math.min(W - 16, X)), cy = Math.max(52, Math.min(low - 50, Y));
+            if (X >= 4 && X <= W - 4 && Y >= 40 && Y <= low - 4) waits((int) X, (int) Y - 3, true);
+            else toward((int) cx, (int) cy, Math.atan2(Y - cy, X - cx));            // off the close-up: which way
+        }
+    }
+
+    /** At the edge: the story's marker, pointing the way. */
+    private void toward(int x, int y, double a) {
+        float dx = (float) Math.cos(a), dy = (float) Math.sin(a);
+        for (int j = -18; j <= 18; j++) for (int i = -18; i <= 18; i++) {
+            float f = i * dx + j * dy, side = Math.abs(j * dx - i * dy);
+            if (f >= -9 && f <= 13 && side <= (13 - f) * 0.36f && (f > -4 || side >= (-4 - f) * 1.2f)) dot(x + i, y + j, j * dx - i * dy < 0 ? YELLOW : times(YELLOW, 0.72f));
+            else if (f >= -11 && f <= 17 && side <= (17 - f) * 0.38f && (f > -7 || side >= (-7 - f) * 1.2f)) dot(x + i, y + j, 0x141428);
+        }
     }
 
     // ---- the world ----------------------------------------------------------------------------
@@ -769,7 +790,8 @@ final class DsView {
     private double heading = Double.NaN;
 
     private void world(boolean close, boolean asPage) {
-        Bitmap g = ground != null ? ground : v.flatWorld();
+        final boolean sea = s.optInt("wt") == 2;
+        Bitmap g = sea ? v.seaFloor() : ground != null ? ground : v.flatWorld();
         int x = -1, z = -1;
         boolean live = s.has("wx");
         if (live) { x = s.optInt("wx"); z = s.optInt("wz"); }
@@ -800,14 +822,15 @@ final class DsView {
             Rect from = new Rect(Math.round(x0 * k), Math.round(z0 * k), Math.round((x0 + W * u) * k), Math.round((z0 + H * u) * k));
             worldCv.drawBitmap(g, from, new Rect(0, 0, W, H), from.width() == W ? sharp : smooth);
             worldBm.getPixels(p, 0, W, 0, 0, W, H);
-        } else centre(W / 2, 170, "Painting the world...", WHITE);
+        } else centre(W / 2, 170, sea ? "Painting the sea's floor..." : "Painting the world...", WHITE);
         if (live) {
             if (lastX < 0 || Math.hypot(x - lastX, z - lastZ) > 8 * 8192) { lastX = x; lastZ = z; }
             else if (Math.hypot(x - lastX, z - lastZ) > 300) { heading = Math.atan2(x - lastX, -(z - lastZ)); lastX = x; lastZ = z; }
         }
         int X = (int) ((x - x0) / u), Y = (int) ((z - z0) / u);
         JSONArray ve = s.optJSONArray("veh");
-        places(u, x0, z0, asPage, close, ve);
+        if (sea) ve = null;                              // the others are up there
+        places(u, x0, z0, asPage, close, ve, sea);
         for (int i = 0; ve != null && i < ve.length(); i++) {
             JSONArray e = ve.optJSONArray(i);
             if (e == null) continue;

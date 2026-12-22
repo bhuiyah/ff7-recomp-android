@@ -26,7 +26,8 @@ import java.nio.file.Files;
 final class WorldGround {
     private static final String TAG = "FF7WorldGround";
     static final int PX = 46;                                     // pixels a mesh (8192 units)
-    private static final int W = 36 * PX, H = 28 * PX, SS = 2, VERSION = 1, NAMES = 282;
+    private static final int W = 36 * PX, H = 28 * PX, SS = 2, VERSION = 1, NAMES = 282,
+            SEA_AT = 390, SEA_NAMES = 8;                          // the under-water map's textures, further down the same table
 
     private WorldGround() {}
 
@@ -35,8 +36,28 @@ final class WorldGround {
         "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "riv_l1", "fall1", "des01", "edes01", "sh_s1", "swp1" };
 
     /** The picture, or null when the files lack something. Call off the UI thread. */
-    static synchronized Bitmap get(File filesDir, File game) {
-        File png = new File(filesDir, "worldground-" + VERSION + ".png");
+    static Bitmap get(File filesDir, File game) { return get(filesDir, game, false); }
+
+    /** The sea's floor (wm2.map, 3 x 4 blocks) in its place, the land around it dark: the under-water map counts its meshes from
+     *  12, 8 of the world's (its one floor function, mesh 17, 11 in wm2.ev, is on its mesh 5, 3). */
+    static Bitmap sea(File filesDir, File game) {
+        Bitmap land = get(filesDir, game, false), floor = land == null ? null : get(filesDir, game, true);
+        if (floor == null) return null;
+        Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        c.drawBitmap(land, 0, 0, null);
+        c.drawColor(0xC0081020);
+        int w = floor.getWidth(), h = floor.getHeight(), none = floor.getPixel(0, 0);   // no floor there: the land shows
+        int[] p = new int[w * h];
+        floor.getPixels(p, 0, w, 0, 0, w, h);
+        for (int i = 0; i < p.length; i++) if (p[i] == none) p[i] = 0;
+        c.drawBitmap(Bitmap.createBitmap(p, w, h, Bitmap.Config.ARGB_8888), 12 * PX, 8 * PX, null);
+        return b;
+    }
+
+    private static synchronized Bitmap get(File filesDir, File game, boolean sea) {
+        final int W = sea ? 12 * PX : WorldGround.W;
+        File png = new File(filesDir, (sea ? "sea-floor-" : "worldground-") + VERSION + ".png");
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inPreferredConfig = Bitmap.Config.RGB_565;
         if (png.isFile()) {
@@ -45,7 +66,7 @@ final class WorldGround {
         }
         try {
             long t0 = System.currentTimeMillis();
-            Bitmap b = paint(game);
+            Bitmap b = paint(game, sea);
             File tmp = new File(filesDir, "worldground.tmp");
             try (FileOutputStream out = new FileOutputStream(tmp)) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
             if (!tmp.renameTo(png)) Log.w(TAG, "not kept");
@@ -57,7 +78,7 @@ final class WorldGround {
         }
     }
 
-    private static String[] names(File exe) throws Exception {
+    private static String[] names(File exe, boolean sea) throws Exception {
         byte[] b = Files.readAllBytes(exe.toPath());
         ByteBuffer x = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
         byte[] first = "pond.tim\0".getBytes("US-ASCII");
@@ -73,12 +94,12 @@ final class WorldGround {
         if (delta == 0 || t < 0) throw new Exception("no texture table in the exe");
         String[] out = new String[NAMES];
         for (int i = 0; i < NAMES; i++) {
-            int p = x.getInt(t + 4 * i) - delta;
+            int p = x.getInt(t + 4 * (sea ? SEA_AT + i % SEA_NAMES : i)) - delta;
             String s = p > 0 && p < b.length - 24 ? DsArt.cString(x, p, 20) : "";
             int dot = s.indexOf('.');
             out[i] = dot > 0 ? s.substring(0, dot) : "";
         }
-        for (int i = 0; i < ANIM.length; i++) if (out[ANIM[i]].isEmpty()) out[ANIM[i]] = ANIM_TEX[i];
+        for (int i = 0; !sea && i < ANIM.length; i++) if (out[ANIM[i]].isEmpty()) out[ANIM[i]] = ANIM_TEX[i];
         return out;
     }
 
@@ -90,12 +111,11 @@ final class WorldGround {
         return -1;
     }
 
-    private static Bitmap paint(File game) throws Exception {
-        String[] name = names(new File(game, "ff7_en.exe"));
-        byte[][] mesh = new byte[63 * 16][];
+    private static byte[][] meshes(File map, int blocks) throws Exception {
+        byte[][] mesh = new byte[blocks * 16][];
         byte[] blk = new byte[WorldMap.BLOCK];
-        try (RandomAccessFile f = new RandomAccessFile(new File(game, "data/wm/wm0.map"), "r")) {
-            for (int b = 0; b < 63; b++) {
+        try (RandomAccessFile f = new RandomAccessFile(map, "r")) {
+            for (int b = 0; b < blocks; b++) {
                 f.seek((long) b * WorldMap.BLOCK);
                 f.readFully(blk);
                 for (int m = 0; m < 16; m++) {
@@ -104,6 +124,13 @@ final class WorldGround {
                 }
             }
         }
+        return mesh;
+    }
+
+    private static Bitmap paint(File game, boolean sea) throws Exception {
+        final int BX = sea ? 3 : 9, BZ = sea ? 4 : 7, W = BX * 4 * PX, H = BZ * 4 * PX;
+        String[] name = names(new File(game, "ff7_en.exe"), sea);
+        byte[][] mesh = meshes(new File(game, sea ? "data/wm/wm2.map" : "data/wm/wm0.map"), BX * BZ);
         int[] u0 = new int[512], v0 = new int[512], u1 = new int[512], v1 = new int[512];
         java.util.Arrays.fill(u0, 255);
         java.util.Arrays.fill(v0, 255);
@@ -125,6 +152,7 @@ final class WorldGround {
                 ByteBuffer t = u1[i] == 0 && u0[i] == 255 || name[i].isEmpty() ? null : DsArt.entry(f, name[i] + ".tex");
                 if (t == null) continue;
                 tex[i] = DsArt.colours(t, 0, false);
+                if (sea) { u0[i] = u0[i] / 128 * 128; v0[i] = 0; continue; }          // they count from their own corner, and repeat
                 if (u1[i] - u0[i] / 8 * 8 <= tex[i].w) u0[i] = u0[i] / 8 * 8;
                 if (v1[i] - v0[i] / 8 * 8 <= tex[i].h) v0[i] = v0[i] / 8 * 8;
             }
@@ -132,11 +160,11 @@ final class WorldGround {
         Bitmap out = Bitmap.createBitmap(W, H, Bitmap.Config.RGB_565);
         final int bw = W * SS, bh = 4 * PX * SS;                  // a row of blocks at a time
         int[] row = new int[bw * bh], line = new int[W * 4 * PX];
-        for (int bz = 0; bz < 7; bz++) {
-            java.util.Arrays.fill(row, 0x183060);
-            for (int bx = 0; bx < 9; bx++)
+        for (int bz = 0; bz < BZ; bz++) {
+            java.util.Arrays.fill(row, sea ? 0x080E1E : 0x183060);
+            for (int bx = 0; bx < BX; bx++)
                 for (int m = 0; m < 16; m++)
-                    draw(row, bw, bh, mesh[(bz * 9 + bx) * 16 + m], (bx * 4 + m % 4) * PX * SS, m / 4 * PX * SS, tex, u0, v0);
+                    draw(row, bw, bh, mesh[(bz * BX + bx) * 16 + m], (bx * 4 + m % 4) * PX * SS, m / 4 * PX * SS, tex, u0, v0, sea);
             for (int y = 0; y < 4 * PX; y++)
                 for (int x = 0; x < W; x++) {
                     int r = 0, g = 0, b = 0;
@@ -151,11 +179,16 @@ final class WorldGround {
         return out;
     }
 
-    private static void draw(int[] px, int W, int H, byte[] m, int ox, int oz, DsArt.Sprite[] tex, int[] u0, int[] v0) {
+    private static void draw(int[] px, int W, int H, byte[] m, int ox, int oz, DsArt.Sprite[] tex, int[] u0, int[] v0, boolean sea) {
         if (m.length < 4) return;
         int nt = WorldMap.le16(m, 0), nv = WorldMap.le16(m, 2), vo = 4 + nt * 12;
         if (vo + nv * 8 > m.length) return;
         final float s = PX * SS / 8192f;
+        if (sea) {                                                 // a mesh with no sea floor in it: filler, out of reach
+            int low = 0;
+            for (int v = 0; v < nv; v++) low = Math.min(low, WorldMap.s16(m, vo + 8 * v + 2));
+            if (low > -1000) return;
+        }
         float[] X = new float[3], Z = new float[3], Y = new float[3];
         for (int t = 0; t < nt; t++) {
             int p = 4 + 12 * t, id = WorldMap.le16(m, p + 10) & 511;
@@ -169,6 +202,7 @@ final class WorldGround {
             }
             float d = ok ? (Z[1] - Z[2]) * (X[0] - X[2]) + (X[2] - X[1]) * (Z[0] - Z[2]) : 0;
             if (d == 0) continue;
+            if (sea && Math.min(Y[0], Math.min(Y[1], Y[2])) > -60 * s) continue;       // the rock around, level with the water
             // light off the triangle's slope
             float ax = X[1] - X[0], az = Z[1] - Z[0], ay = Y[1] - Y[0], bx = X[2] - X[0], bz = Z[2] - Z[0], by = Y[2] - Y[0];
             float nx = az * by - ay * bz, nz = ay * bx - ax * by, ny = ax * bz - az * bx;
@@ -185,8 +219,16 @@ final class WorldGround {
                     float a = ((Z[1] - Z[2]) * (qx - X[2]) + (X[2] - X[1]) * (qy - Z[2])) / d;
                     float b = ((Z[2] - Z[0]) * (qx - X[2]) + (X[0] - X[2]) * (qy - Z[2])) / d, c = 1 - a - b;
                     if (a < -0.002f || b < -0.002f || c < -0.002f) continue;
-                    int u = Math.max(0, Math.min(T.w - 1, (int) (a * ua + b * ub + c * uc))), v = Math.max(0, Math.min(T.h - 1, (int) (a * va + b * vb + c * vc)));
+                    int u = (int) (a * ua + b * ub + c * uc), v = (int) (a * va + b * vb + c * vc);
+                    if (sea) { u = Math.floorMod(u, T.w); v = Math.floorMod(v, T.h); }
+                    else { u = Math.max(0, Math.min(T.w - 1, u)); v = Math.max(0, Math.min(T.h - 1, v)); }
                     int col = T.px[v * T.w + u];
+                    if (sea) {                                     // the deeper the darker, and all of it blue
+                        float f = Math.max(0, Math.min(1, ((a * Y[0] + b * Y[1] + c * Y[2]) / s + 5400) / 6400)) * 0.9f + 0.75f;
+                        px[y * W + x] = Math.min(255, (int) ((col >> 16 & 0xFF) * f * 0.75f)) << 16 | Math.min(255, (int) ((col >> 8 & 0xFF) * f)) << 8
+                                | Math.min(255, (int) ((col & 0xFF) * f * 1.3f));
+                        continue;
+                    }
                     px[y * W + x] = Math.min(255, (int) ((col >> 16 & 0xFF) * li)) << 16 | Math.min(255, (int) ((col >> 8 & 0xFF) * li)) << 8
                             | Math.min(255, (int) ((col & 0xFF) * li));
                 }

@@ -277,6 +277,7 @@ public class CompanionView extends View {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             try { state = new JSONObject(nativeState()); } catch (JSONException e) { state = new JSONObject(); }
+            WorldPlaces.visit(state, prefs);
             if (gameArt && !artAsked && state.optInt("ready") == 1) loadGameArt();
             if (!modFontAsked && state.optInt("ready") == 1) {
                 // a language mod's font, once the game (and so its mods) runs (#129)
@@ -961,7 +962,8 @@ public class CompanionView extends View {
             drawAreaMap(c, in, u);
             return in.bottom;
         }
-        android.graphics.Bitmap map = gameMap != null ? gameMap : worldMap;
+        final boolean sea = state.optInt("wt") == 2;
+        android.graphics.Bitmap map = sea ? seaFloor() : gameMap != null ? gameMap : worldMap;
         if (map == null) {
             label(c, "The world map appears after the game files are found", in.centerX(), in.top + 70 * u, 28 * u, DIM, Paint.Align.CENTER);
             return in.top + 100 * u;
@@ -982,7 +984,8 @@ public class CompanionView extends View {
             dst = new RectF(in);
             // the game's picture here too when a mod's is sharp enough; its own is 216 pixels wide
             // (42 in this view), so the game's ground seen from above stands in (GitHub #143)
-            if (gameMap == null) { if (worldMap != null) map = worldMap; }
+            if (sea) { }
+            else if (gameMap == null) { if (worldMap != null) map = worldMap; }
             else if (gameMap.getWidth() < 36 * 20) map = gameGround != null ? gameGround : worldMap != null ? worldMap : gameMap;
             float vw = 7 * 8192f, vh = vw * dst.height() / Math.max(1, dst.width());
             vh = Math.min(vh, WorldMap.WORLD_H);
@@ -1014,8 +1017,8 @@ public class CompanionView extends View {
         worldBox.set(dst);
         final float kx = dst.width() / (ux1 - ux0), kz = dst.height() / (uz1 - uz0);
         List<String> legend = new ArrayList<>();
-        JSONArray veh = state.optJSONArray("veh");
-        drawPlaces(c, dst, ux0, uz0, kx, kz, u, close, veh);
+        JSONArray veh = sea ? null : state.optJSONArray("veh");
+        drawPlaces(c, dst, ux0, uz0, kx, kz, u, close, veh, sea);
         for (int i = 0; veh != null && i < veh.length(); i++) {
             JSONArray v = veh.optJSONArray(i);
             if (v == null) continue;
@@ -1104,7 +1107,7 @@ public class CompanionView extends View {
     }
 
     /** The towns and other places on the world map: a mark each, and a name wherever one fits. */
-    private void drawPlaces(Canvas c, RectF dst, float ux0, float uz0, float kx, float kz, float u, boolean close, JSONArray veh) {
+    private void drawPlaces(Canvas c, RectF dst, float ux0, float uz0, float kx, float kz, float u, boolean close, JSONArray veh, boolean sea) {
         int n = WorldPlaces.ALL.length;
         float size = (close ? 28 : 22) * u, r = (close ? 9 : 7) * u;
         float[] sx = new float[n], sy = new float[n], w = new float[n];
@@ -1122,15 +1125,17 @@ public class CompanionView extends View {
             busy.add(new float[] { px - 22 * u, py - 22 * u, px + 22 * u, py + 22 * u });
         }
         float[] box = { dst.left + 4 * u, dst.top + 4 * u, dst.right - 4 * u, dst.bottom - 4 * u };
-        float[][] at = WorldPlaces.names(sx, sy, w, size, r, box, busy);
+        boolean[] been = WorldPlaces.been(state, prefs), on = new boolean[n];
+        for (int i = 0; i < n; i++) on[i] = WorldPlaces.shown(WorldPlaces.ALL[i], sea, state);
+        float[][] at = WorldPlaces.names(sx, sy, w, size, r, box, busy, on, been);
         fill.setShader(null);
         for (int i = 0; i < n; i++) {
-            if (!dst.contains(sx[i], sy[i])) continue;
+            if (!on[i] || !dst.contains(sx[i], sy[i])) continue;
             int k = WorldPlaces.ALL[i].kind;
             float q = k == WorldPlaces.TOWN ? r : r * 0.75f;
             fill.setColor(0xFF101828);
             c.drawCircle(sx[i], sy[i], q + 2.5f * u, fill);
-            fill.setColor(k == WorldPlaces.TOWN ? 0xFFFF8A3C : k == WorldPlaces.PLACE ? 0xFFF0E6C8 : 0xFF9CD8FF);
+            fill.setColor(k == WorldPlaces.TOWN ? 0xFFFF8A3C : k == WorldPlaces.PLACE ? 0xFFF0E6C8 : k == WorldPlaces.SEA ? 0xFF50E6D2 : 0xFF9CD8FF);
             c.drawCircle(sx[i], sy[i], q, fill);
         }
         for (int i = 0; i < n; i++) {
@@ -1140,7 +1145,45 @@ public class CompanionView extends View {
             for (int k = 0; k < 4; k++) label(c, t, x + (k < 2 ? d : -d), y + (k % 2 == 0 ? d : -d), size, 0xFF101828, Paint.Align.LEFT);
             label(c, t, x, y, size, WorldPlaces.ALL[i].kind == WorldPlaces.TOWN ? Color.WHITE : 0xFFD8DCE8, Paint.Align.LEFT);
         }
+        for (String key : WorldPlaces.next(state, been)) {            // where the story goes on; off the close-up: which way
+            WorldPlaces.Place q = WorldPlaces.of(key);
+            if (q == null) continue;
+            float X = dst.left + (q.x - ux0) * kx, Y = dst.top + (q.z - uz0) * kz;
+            boolean here = dst.contains(X, Y);
+            float cx = here ? X : Math.max(dst.left + 34 * u, Math.min(dst.right - 34 * u, X));
+            float cy = here ? Y - (12 + 5 * (float) Math.sin(System.currentTimeMillis() % 1257 / 200.0)) * u : Math.max(dst.top + 84 * u, Math.min(dst.bottom - 90 * u, Y));
+            double a = here ? Math.PI / 2 : Math.atan2(Y - cy, X - cx);
+            float dx = (float) Math.cos(a), dy = (float) Math.sin(a), len = (here ? 24 : 36) * u, half = (here ? 16 : 13) * u;
+            if (!here) { cx += dx * len / 2; cy += dy * len / 2; }
+            Path mk = new Path();                                   // the point at (cx, cy)
+            mk.moveTo(cx, cy);
+            mk.lineTo(cx - dx * len - dy * half, cy - dy * len + dx * half);
+            if (!here) mk.lineTo(cx - dx * len * 0.75f, cy - dy * len * 0.75f);      // a notch: an arrow, not a triangle
+            mk.lineTo(cx - dx * len + dy * half, cy - dy * len - dx * half);
+            mk.close();
+            fill.setColor(0xFFFFE85A);
+            c.drawPath(mk, fill);
+            stroke.setStrokeWidth(3 * u);
+            stroke.setColor(0xFF141428);
+            c.drawPath(mk, stroke);
+        }
     }
+
+    // the sea's floor, painted the first time the party is under water
+    private volatile android.graphics.Bitmap seaMap;
+    private boolean seaAsked;
+    android.graphics.Bitmap seaFloor() {
+        if (!seaAsked) {
+            seaAsked = true;
+            final Context app = getContext().getApplicationContext();
+            new Thread(() -> {
+                seaMap = WorldGround.sea(app.getFilesDir(), new java.io.File(Storage.root(app), "game"));
+                postInvalidate();
+            }, "sea-floor").start();
+        }
+        return seaMap;
+    }
+    android.content.SharedPreferences visits() { return prefs; }
 
     // ---- the world map's close-up (tap the map for the whole world and back; remembered)
     boolean worldClose;

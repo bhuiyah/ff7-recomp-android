@@ -1647,3 +1647,18 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Names are the field's own (MPNAM) or the usual one: Midgar (Slum Outskirts), Junon (Under Junon), Gongaga (Jungle), Gold Saucer (the desert
   the buggy enters), Waterfall Cave (the game says ???). Left out: story scenes (Wilderness, Marshes), Corel Valley's one triangle.
 - Thor: DS view and panels, whole world and close-up, Highwind save near Junon.
+
+## 2026-12-21: 2.0.67 -- world map: names once visited, where the story goes next, under water
+- Names only where this game has been (WorldPlaces.been): the story's progress ("gm" past a value only reached there), the save's own flags
+  (companion.cpp been_table: BITON bits only that place's fields set; checked against the 143 saves of a whole playthrough, bits set too early
+  dropped, e.g. Nibelheim's from the story told in Kalm), and fields entered while the app looks on (prefs "been.<key>" = the play time then; a
+  save with less time on its clock hasn't been there). Everything else keeps its mark, no name.
+- Next place (WorldPlaces.next): from the SETBYTE / SETWORD of the Game Moment in every field: the next value's field, as a place on the map.
+  1392-1395: the Key to the Ancients under water, until it is in the key items. The Gold Saucer's stretches point at North Corel's ropeway. Off
+  the close-up: an arrow at the edge.
+- Under water ("wt" = 2, world_map_type): wm2.map, 3 x 4 blocks, stands at mesh 12, 8 of the world's; the player's position is in world units as
+  above. Its textures are 390.. of the exe's table (cltr lake_a rock scave ssand swall02 sng01 sng02). Meshes with no floor below -1000, and
+  triangles level with the water, are filler. WorldGround.sea() lays it over the darkened land, painted at the first dive.
+- An exit to field.tbl's entries (wm0..wm63) reads "World map" on the area map (was "wm1").
+- Thor, pack saves: outside Midgar (Midgar alone named, Kalm marked), walked into Kalm and out (named), Junon with the Highwind (arrow to Mideel),
+  the submarine in Nibelheim's lake, dived, both styles. Not seen: the key's marker, the Gelnika entered, the other stretches of the story.

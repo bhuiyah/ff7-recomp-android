@@ -252,6 +252,7 @@ struct Lgp {
         auto it = places.find(id);
         if (it != places.end()) return it->second;
         std::string nm = file(id), res;
+        if (id > 0 && id <= 64 && nm.size() > 2 && nm.compare(0, 2, "wm") == 0 && nm[2] >= '0' && nm[2] <= '9') return places[id] = "World map";   // field.tbl's entries
         std::vector<uint8_t> raw;
         std::string lower = nm;
         for (char &c : lower) c = (char)tolower((unsigned char)c);
