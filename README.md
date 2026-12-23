@@ -125,8 +125,8 @@ are kept on the device and loaded from there.
 1. Download the APK from [Releases](../../releases/latest) and install it (allow installing
    from your browser or file manager when Android asks).
 2. Open FF7Recomp → **Game files** → **Download from Steam…**. Sign in once by scanning a QR code
-   with the Steam app on your phone (you never type your Steam password into FF7Recomp); the
-   launcher downloads the game files your Steam account owns (about 3.3 GB) straight from Steam
+   with the Steam app on your phone, or with your password and a Steam Guard code (**Use a
+   password**); the launcher downloads the game files your Steam account owns (about 3.3 GB) straight from Steam
    and checks each one. If the download stops, press the button again: it goes on where it was.
 
    Or, if you already have the game's install folder on the device (`FINAL FANTASY VII Steam
@@ -239,8 +239,10 @@ motion would play at half speed), and a frame-rate choice in a mod's options fol
 ## Steam achievements and cloud saves
 
 **Achievements** → **Sign in with the Steam app…** shows a QR code: scan it in the Steam mobile
-app (Steam Guard → Scan a QR code) and approve. You never type your Steam password into
-FF7Recomp; it keeps only Steam's sign-in token, in its private storage. **Sign out** removes it.
+app (Steam Guard → Scan a QR code) and approve. Without the Steam app, use **Sign in with a
+password…**: your account name, your password and a Steam Guard code from your password manager
+(Bitwarden, for example) or from Steam's email. The password goes to Steam only, encrypted with Steam's key, and is never stored.
+FF7Recomp keeps only Steam's sign-in token, in its private storage. **Sign out** removes it.
 
 FFNx's own achievement code decides when one is earned, exactly as it does on PC; FF7Recomp
 sends it to your Steam account (the FINAL FANTASY VII you own on Steam: the current release or

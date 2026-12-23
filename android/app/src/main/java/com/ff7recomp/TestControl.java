@@ -45,6 +45,8 @@ public class TestControl extends BroadcastReceiver {
     static final String EXTRA_PLAY = "test_play", EXTRA_START = "test_start";
     /** am start ... --ez test_steam_qr true: open the Steam sign-in (QR) dialog, to check its layout. */
     static final String EXTRA_STEAM_QR = "test_steam_qr";
+    /** The same for the password sign-in: "form", or "code" for its Steam Guard code question. */
+    static final String EXTRA_STEAM_PASSWORD = "test_steam_password";
     /** SCREEN --es size 640x480@240 (empty: off): the launcher laid out as on that screen, in a
      *  corner of this one, from its next start (a small-screen layout check, GitHub #47). */
     static final String TEST_SCREEN = "test_screen";

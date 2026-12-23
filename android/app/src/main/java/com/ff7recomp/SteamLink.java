@@ -32,6 +32,9 @@ import in.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUse
 import in.dragonbra.javasteam.protobufs.steamclient.SteammessagesClientserverUserstats.CMsgClientStoreUserStats2;
 import in.dragonbra.javasteam.steam.authentication.AuthPollResult;
 import in.dragonbra.javasteam.steam.authentication.AuthSessionDetails;
+import in.dragonbra.javasteam.steam.authentication.AuthenticationException;
+import in.dragonbra.javasteam.steam.authentication.CredentialsAuthSession;
+import in.dragonbra.javasteam.steam.authentication.IAuthenticator;
 import in.dragonbra.javasteam.steam.authentication.IChallengeUrlChanged;
 import in.dragonbra.javasteam.steam.authentication.QrAuthSession;
 import in.dragonbra.javasteam.steam.authentication.SteamAuthentication;
@@ -52,8 +55,10 @@ import in.dragonbra.javasteam.types.SteamID;
  * Steam achievements for FINAL FANTASY VII on Steam (the 2026 re-release, app 3837340, or the 2013
  * release, app 39140: whichever the account owns), with JavaSteam.
  *
- * The player signs in once by scanning a QR code with the Steam mobile app: no password is typed
- * here. Steam's refresh token (and the account name) stay in this app's private storage.
+ * The player signs in once by scanning a QR code with the Steam mobile app, or with the account
+ * name, password and a Steam Guard code (GitHub #162: codes from a password manager, no Steam
+ * app). The password is encrypted with Steam's key, sent to Steam only and never stored or logged;
+ * Steam's refresh token (and the account name) stay in this app's private storage.
  *
  * FFNx's own FF7 achievement code decides when an achievement is earned; it talks to
  * src/ffnx_port/steam_android.cpp, which reads files/steam/state.txt (written here: every FF7
@@ -71,6 +76,14 @@ final class SteamLink {
 
     interface QrListener {
         void qr(String challengeUrl);
+        void done(String error);           // null: signed in
+    }
+
+    /** The password sign-in's questions; called on a JavaSteam thread. */
+    interface CodeListener {
+        /** A Steam Guard code is needed: from the authenticator (email null) or emailed (email: its
+         *  domain). wrong: the last one was refused. Complete it with the code, or cancel it. */
+        void code(String email, boolean wrong, CompletableFuture<String> answer);
         void done(String error);           // null: signed in
     }
 
@@ -242,7 +255,6 @@ final class SteamLink {
      * cancel[0].cancel(true), or it times out), then reads the account's FF7 achievements.
      */
     void signInQr(QrListener l, Future<?>[] cancel) {
-        String err = null;
         Session s0 = null;
         QrAuthSession qs0 = null;
         AuthSessionDetails d = new AuthSessionDetails();
@@ -269,6 +281,7 @@ final class SteamLink {
             }
         }
         final QrAuthSession qs = qs0;
+        String err;
         try (Session s = s0) {
             qs.setChallengeUrlChanged(new IChallengeUrlChanged() {
                 @Override public void onChanged(QrAuthSession q) { l.qr(q.getChallengeUrl()); }
@@ -276,18 +289,7 @@ final class SteamLink {
             l.qr(qs.getChallengeUrl());
             CompletableFuture<AuthPollResult> poll = qs.pollingWaitForResult();
             if (cancel != null) cancel[0] = poll;
-            AuthPollResult r = poll.get();
-            s.logOn(r.getAccountName(), r.getRefreshToken());
-            synchronized (LOCK) {
-                prefs.edit().putString("account", r.getAccountName()).putString("token", r.getRefreshToken()).apply();
-                try {
-                    exchange(s);
-                } catch (Throwable e) {
-                    Log.e(TAG, "first sync failed", e);
-                    err = "signed in, but your FF7 achievements could not be read yet: " + message(e)
-                            + ". Press Sync achievements to try again.";
-                }
-            }
+            err = signedIn(s, poll.get());
         } catch (java.util.concurrent.CancellationException e) {
             err = "cancelled";
         } catch (Throwable e) {
@@ -295,6 +297,94 @@ final class SteamLink {
             err = message(e);
         }
         l.done(err);
+    }
+
+    /** Steam approved the sign-in: logs on, keeps the token, reads the account's achievements.
+     *  Returns null, or what to tell the player when the achievements could not be read. */
+    private String signedIn(Session s, AuthPollResult r) throws Exception {
+        s.logOn(r.getAccountName(), r.getRefreshToken());
+        synchronized (LOCK) {
+            prefs.edit().putString("account", r.getAccountName()).putString("token", r.getRefreshToken()).apply();
+            try {
+                exchange(s);
+                return null;
+            } catch (Throwable e) {
+                Log.e(TAG, "first sync failed", e);
+                return "signed in, but your FF7 achievements could not be read yet: " + message(e)
+                        + ". Press Sync achievements to try again.";
+            }
+        }
+    }
+
+    /**
+     * Signs in with the account name and password (GitHub #162), asking l for a Steam Guard code
+     * when Steam wants one. Runs on the caller's thread until done; cancel[0].cancel(true) stops it, and
+     * so does a cancel[0] that is set before there is anything to cancel.
+     */
+    void signInPassword(String account, String password, CodeListener l, Future<?>[] cancel) {
+        SteamLog.line("password sign-in started");
+        String err;
+        try (Session s = Session.connect()) {
+            err = signedIn(s, passwordAuth(s.client, account, password, l, cancel));
+        } catch (Throwable e) {
+            err = passwordError(e);
+            SteamLog.line("password sign-in ended: " + err);
+            if (!err.equals("cancelled")) Log.e(TAG, "password sign-in failed", e);
+        }
+        l.done(err);
+    }
+
+    /** The password and code, up to Steam's token. */
+    static AuthPollResult passwordAuth(SteamClient client, String account, String password, CodeListener l,
+                                       Future<?>[] cancel) throws Exception {
+        SteamFiles.bouncyCastle();                    // JavaSteam encrypts the password with "BC"
+        AuthSessionDetails d = new AuthSessionDetails();
+        d.username = account;
+        d.password = password;
+        d.deviceFriendlyName = "FF7Recomp";
+        d.persistentSession = true;
+        d.authenticator = new IAuthenticator() {
+            @Override public CompletableFuture<String> getDeviceCode(boolean wrong) { return ask(null, wrong); }
+            @Override public CompletableFuture<String> getEmailCode(String email, boolean wrong) {
+                return ask(email == null ? "" : email, wrong);
+            }
+            // The code, not "approve it in the Steam app": who has the app uses the QR code.
+            @Override public CompletableFuture<Boolean> acceptDeviceConfirmation() {
+                return CompletableFuture.completedFuture(false);
+            }
+            private CompletableFuture<String> ask(String email, boolean wrong) {
+                CompletableFuture<String> answer = new CompletableFuture<>();
+                l.code(email, wrong, answer);
+                return answer;
+            }
+        };
+        try {
+            if (cancel[0] != null) throw new java.util.concurrent.CancellationException();
+            // Once only: a refused password must not go to server after server.
+            CredentialsAuthSession cs = new SteamAuthentication(client).beginAuthSessionViaCredentials(d)
+                    .get(30, TimeUnit.SECONDS);
+            CompletableFuture<AuthPollResult> poll = cs.pollingWaitForResult();
+            if (cancel[0] != null) poll.cancel(true); // closed meanwhile
+            else cancel[0] = poll;
+            return poll.get();
+        } finally {
+            d.password = null;
+        }
+    }
+
+    static String passwordError(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof java.util.concurrent.CancellationException) return "cancelled";
+            if (!(t instanceof AuthenticationException)) continue;
+            EResult r = ((AuthenticationException) t).getResult();
+            if (r == EResult.InvalidPassword) return "Steam did not accept this account name and password. "
+                    + "The account name is the one you sign in to Steam with, not your profile name or email address.";
+            if (r == EResult.RateLimitExceeded || r == EResult.AccountLoginDeniedThrottle)
+                return "too many sign-in attempts. Steam asks you to wait a while before trying again.";
+            if (r == EResult.Expired || r == EResult.FileNotFound)
+                return "the sign-in took too long and Steam ended it. Try again.";
+        }
+        return message(e);
     }
 
     // ------------------------------------------------------------------ sync

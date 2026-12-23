@@ -490,6 +490,12 @@ public class LauncherActivity extends Activity {
             ti.removeExtra(TestControl.EXTRA_STEAM_QR);
             steamSignIn();   // layout check; Cancel leaves the current sign-in untouched
         }
+        String sp = ti == null ? null : ti.getStringExtra(TestControl.EXTRA_STEAM_PASSWORD);
+        if (sp != null) {
+            ti.removeExtra(TestControl.EXTRA_STEAM_PASSWORD);
+            if (sp.equals("code")) steamCode(null, false, new java.util.concurrent.CompletableFuture<>());
+            else steamPasswordSignIn(null);
+        }
     }
 
     /** Once after each crash (or close for memory) of the game in the last day: what helps, and Report a
@@ -2845,7 +2851,7 @@ public class LauncherActivity extends Activity {
             }
             col.addView(button(install.steamDownloading().exists() ? "Go on downloading from Steam" : "Download from Steam…",
                     v -> steamDownload()));
-            col.addView(text("Sign in once with the Steam app on your phone (a QR code; no password is typed here). "
+            col.addView(text("Sign in once with the Steam app on your phone (a QR code), or with your password and a Steam Guard code. "
                     + "It goes on with the launcher in the background, with Pause; if it stops, it goes on "
                     + "where it was.", 13, DIM));
             col.addView(space(14));
@@ -3205,10 +3211,12 @@ public class LauncherActivity extends Activity {
         if (!s.signedIn()) {
             col.addView(text("Earn FINAL FANTASY VII's Steam achievements here, on your Steam account (the Steam "
                     + "release you built the game from). Sign in once by scanning a QR code with the Steam app on your "
-                    + "phone: you never type your Steam password into FF7Recomp. Unlocks made offline are sent the next "
+                    + "phone, or with your password and a Steam Guard code. Unlocks made offline are sent the next "
                     + "time you are online.", 14, DIM));
             col.addView(space(10));
             col.addView(button("Sign in with the Steam app…", v -> steamSignIn()));
+            col.addView(space(8));
+            col.addView(button("Sign in with a password…", v -> steamPasswordSignIn(null)));
             return;
         }
         int[] c = s.counts();
@@ -3346,6 +3354,7 @@ public class LauncherActivity extends Activity {
                 .setTitle("Sign in to Steam")
                 .setView(scroll)
                 .setNegativeButton("Cancel", null)
+                .setNeutralButton("Use a password", (d, w) -> steamPasswordSignIn(then))
                 .show());
         dlg.setOnDismissListener(d -> {
             open[0] = false;
@@ -3359,21 +3368,127 @@ public class LauncherActivity extends Activity {
             @Override public void done(String error) {
                 runOnUiThread(() -> {
                     if (open[0]) dlg.dismiss();
-                    refresh();
-                    if (error == null && then != null) {
-                        then.run();
-                    } else if (error == null) {
-                        int[] c = steam().counts();
-                        toastDialog("Signed in to Steam as " + steam().account() + "."
-                                + (c != null ? " " + c[0] + " of " + c[1] + " FINAL FANTASY VII achievements unlocked." : ""));
-                    } else if (then != null && error.startsWith("signed in") && steam().signedIn()) {
-                        then.run();   // signed in; only the achievements could not be read yet
-                    } else if (!error.equals("cancelled")) {
-                        toastDialog(error.startsWith("signed in") ? "S" + error.substring(1) : "Not signed in: " + error);
-                    }
+                    steamSignInDone(error, then);
                 });
             }
         }, cancel), "steam-sign-in").start();
+    }
+
+    private void steamSignInDone(String error, Runnable then) {
+        refresh();
+        if (error == null && then != null) {
+            then.run();
+        } else if (error == null) {
+            int[] c = steam().counts();
+            toastDialog("Signed in to Steam as " + steam().account() + "."
+                    + (c != null ? " " + c[0] + " of " + c[1] + " FINAL FANTASY VII achievements unlocked." : ""));
+        } else if (then != null && error.startsWith("signed in") && steam().signedIn()) {
+            then.run();   // signed in; only the achievements could not be read yet
+        } else if (!error.equals("cancelled")) {
+            toastDialog(error.startsWith("signed in") ? "S" + error.substring(1) : "Not signed in: " + error);
+        }
+    }
+
+    /** GitHub #162: the account name, the password and a Steam Guard code, for players whose codes come
+     *  from a password manager (or by email) instead of the Steam app. */
+    private void steamPasswordSignIn(Runnable then) {
+        LinearLayout f = column();
+        f.setPadding(dp(24), dp(8), dp(24), dp(8));
+        EditText user = new EditText(this);
+        user.setHint("Steam account name");
+        user.setSingleLine(true);
+        user.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        user.setAutofillHints(View.AUTOFILL_HINT_USERNAME);
+        EditText pass = new EditText(this);
+        pass.setHint("Password");
+        pass.setSingleLine(true);
+        pass.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pass.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+        f.addView(user);
+        f.addView(pass);
+        TextView st = text("Your password goes to Steam only, encrypted, and is not kept. Steam then asks for your "
+                + "Steam Guard code.", 13, DIM);
+        f.addView(st);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(f);
+        final java.util.concurrent.Future<?>[][] cancel = { null };   // the running try's, or null
+        final AlertDialog[] codeDlg = { null };
+        final boolean[] open = { true };
+        AlertDialog dlg = ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Sign in to Steam")
+                .setView(scroll)
+                .setPositiveButton("Sign in", null)
+                .setNegativeButton("Cancel", null)
+                .show());
+        dlg.setCanceledOnTouchOutside(false);
+        dlg.setOnDismissListener(d -> {
+            open[0] = false;
+            if (codeDlg[0] != null) codeDlg[0].dismiss();
+            if (cancel[0] == null) return;
+            if (cancel[0][0] != null) cancel[0][0].cancel(true);
+            else cancel[0][0] = new java.util.concurrent.CompletableFuture<Void>();   // still connecting: stop there
+        });
+        Button go = dlg.getButton(AlertDialog.BUTTON_POSITIVE);
+        go.setOnClickListener(v -> {
+            String u = user.getText().toString().trim(), p = pass.getText().toString();
+            if (u.isEmpty() || p.isEmpty()) { st.setText("Type your account name and password first."); return; }
+            go.setEnabled(false);
+            st.setText("Talking to Steam…");
+            final java.util.concurrent.Future<?>[] c = new java.util.concurrent.Future<?>[1];
+            cancel[0] = c;
+            new Thread(() -> steam().signInPassword(u, p, new SteamLink.CodeListener() {
+                @Override public void code(String email, boolean wrong, java.util.concurrent.CompletableFuture<String> answer) {
+                    runOnUiThread(() -> {
+                        if (!open[0]) { answer.cancel(true); return; }
+                        codeDlg[0] = steamCode(email, wrong, answer);
+                    });
+                }
+                @Override public void done(String error) {
+                    runOnUiThread(() -> {
+                        cancel[0] = null;
+                        if (!open[0]) { refresh(); return; }
+                        if (error == null || error.startsWith("signed in")) {
+                            dlg.dismiss();
+                            steamSignInDone(error, then);
+                            return;
+                        }
+                        go.setEnabled(true);   // the form stays, to correct it
+                        st.setText(error.equals("cancelled") ? "Not signed in." : "Not signed in: " + error);
+                        if (!error.equals("cancelled")) sound(Sfx.ERROR);
+                    });
+                }
+            }, c), "steam-sign-in").start();
+        });
+    }
+
+    /** Asks for the Steam Guard code: email null for the authenticator's, else where Steam sent it. */
+    private AlertDialog steamCode(String email, boolean wrong, java.util.concurrent.CompletableFuture<String> answer) {
+        LinearLayout f = column();
+        f.setPadding(dp(24), dp(8), dp(24), dp(8));
+        f.addView(text((wrong ? "Steam did not accept that code. " : "")
+                + (email == null ? "Type the current code from your authenticator (a password manager such as Bitwarden, or the Steam app)."
+                : "Type the code Steam sent to your email address" + (email.isEmpty() ? "" : " (" + email + ")") + "."), 15, TEXT));
+        EditText code = new EditText(this);
+        code.setHint("Steam Guard code");
+        code.setSingleLine(true);
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        f.addView(code);
+        AlertDialog d = ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Steam Guard")
+                .setView(f)
+                .setPositiveButton("Continue", null)
+                .setNegativeButton("Cancel", null)
+                .show());
+        d.setCanceledOnTouchOutside(false);          // switching to the password manager and back keeps it
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String c = code.getText().toString().trim().toUpperCase(java.util.Locale.ROOT);
+            if (c.isEmpty()) return;
+            answer.complete(c);
+            d.dismiss();
+        });
+        d.setOnDismissListener(x -> answer.cancel(true));   // no effect once answered
+        return d;
     }
 
     private static android.graphics.Bitmap qrBitmap(String text, int size) {
