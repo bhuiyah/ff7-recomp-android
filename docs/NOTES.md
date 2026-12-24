@@ -1689,3 +1689,11 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - ds_fill: DsView draws with its own scale each way (scale, scaleY; touches too). Second screen only, not below the game. The panels always filled it.
 - Thor: attacks, Braver, Tifa's reels, Meteorain, Vincent's Limit, the player's D-pad first; 4:3 with `wm size 1080x1440 -d 4` (then
   `wm size reset -d 4`). Not tried: Cait Sith's slots, a real 4:3 device.
+
+## 2.0.74: a save with the wrong disc (#163)
+- Crash at the end of the rocket's countdown in Cid's flashback, on Windows too: the save says disc 3 (savemap +0xEA4) at story moment 538. PMVIE's
+  numbers from 0x14 up index the current disc's list (0x40ADB0; 34, 41 and 10 movies) unchecked: rcktfail, 0x2D on disc 1, reads 0x5A past disc 3's.
+- boosters.cpp field_movie_hook (the call at 0x40B308) puts the disc right from the story moment before a movie: below 664 disc 1, 700-1599 disc 2,
+  1999 disc 3; in between only when the movie isn't on the save's disc. Not in the developers' rooms (blackbg3, blackbg7: they pick a disc themselves).
+  It logs "[movies] ... the save says disc N". How the save got disc 3 isn't known (only DSKCG in the disc-change screens writes it, or an editor).
+- Test save for a scene in blackbgb: field 103 and bank 3's var 0x83 bit 2 plays rcktfail at once. Thor: 2.0.72 crashes the same way, 2.0.74 plays on.
