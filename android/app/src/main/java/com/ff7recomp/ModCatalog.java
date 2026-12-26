@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import javax.xml.parsers.DocumentBuilderFactory;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -69,9 +70,13 @@ final class ModCatalog {
     }
 
     final File dir;
-    final List<Subscription> subs = new ArrayList<>();
-    final List<Mod> mods = new ArrayList<>();
-    final Map<String, Installed> installed = new LinkedHashMap<>();   // by catalog ID (lowercase)
+    // The launcher's pages read these three on the UI thread while the catalog refresh and the
+    // download queue change them on their own threads (GitHub #165). mods and installed are never
+    // changed in place: a complete new one replaces the old, which a reader may still be going through.
+    final List<Subscription> subs = new CopyOnWriteArrayList<>();
+    volatile List<Mod> mods = Collections.emptyList();
+    volatile Map<String, Installed> installed = Collections.emptyMap();   // by catalog ID (lowercase)
+    private final Object subsLock = new Object(), rebuildLock = new Object(), installedLock = new Object();
     private final File subsFile, installedFile;
 
     ModCatalog(File filesDir, File modsRoot) {
@@ -114,6 +119,10 @@ final class ModCatalog {
     }
 
     void saveSubs() {
+        synchronized (subsLock) { writeSubs(); }
+    }
+
+    private void writeSubs() {
         try {
             JSONArray a = new JSONArray();
             for (Subscription s : subs) {
@@ -185,6 +194,10 @@ final class ModCatalog {
 
     /** The merged list from the cached catalogs (no network). */
     void rebuild() {
+        synchronized (rebuildLock) { mods = merged(); }
+    }
+
+    private List<Mod> merged() {
         Map<String, Mod> byId = new LinkedHashMap<>();
         for (Subscription s : subs) {
             File cache = new File(dir, cacheName(s));
@@ -203,9 +216,9 @@ final class ModCatalog {
                 if (had == null || m.version > had.version || (m.version == had.version && m.metaVersion > had.metaVersion)) byId.put(k, m);
             }
         }
-        mods.clear();
-        mods.addAll(byId.values());
-        Collections.sort(mods, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        List<Mod> next = new ArrayList<>(byId.values());
+        Collections.sort(next, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        return Collections.unmodifiableList(next);
     }
 
     static void parse(byte[] xml, String catalogName, List<Mod> out) throws Exception {
@@ -248,7 +261,7 @@ final class ModCatalog {
     // ---- installed ---------------------------------------------------------------------------------
 
     private void loadInstalled() {
-        installed.clear();
+        Map<String, Installed> next = new LinkedHashMap<>();
         try {
             if (!installedFile.isFile()) return;
             JSONObject o = new JSONObject(read(installedFile));
@@ -261,11 +274,12 @@ final class ModCatalog {
                 in.versionText = j.optString("version");
                 in.version = number(in.versionText);
                 in.name = j.optString("name");
-                installed.put(id.toLowerCase(Locale.ROOT), in);
+                next.put(id.toLowerCase(Locale.ROOT), in);
             }
         } catch (Exception e) {
             Log.w(TAG, "catalog_installed.json unreadable: " + e);
         }
+        installed = next;
     }
 
     private void saveInstalled() {
@@ -286,22 +300,31 @@ final class ModCatalog {
         in.versionText = m.versionText;
         in.version = m.version;
         in.name = m.name;
-        installed.put(m.id.toLowerCase(Locale.ROOT), in);
-        saveInstalled();
+        synchronized (installedLock) {
+            Map<String, Installed> next = new LinkedHashMap<>(installed);
+            next.put(m.id.toLowerCase(Locale.ROOT), in);
+            installed = next;
+            saveInstalled();
+        }
     }
 
     void forget(String id) {
-        installed.remove(id.toLowerCase(Locale.ROOT));
-        saveInstalled();
+        synchronized (installedLock) {
+            Map<String, Installed> next = new LinkedHashMap<>(installed);
+            next.remove(id.toLowerCase(Locale.ROOT));
+            installed = next;
+            saveInstalled();
+        }
     }
 
     /** Entries whose library file was deleted are dropped. */
     void prune(File modsDir) {
-        boolean changed = false;
-        for (java.util.Iterator<Installed> it = installed.values().iterator(); it.hasNext(); ) {
-            if (!new File(modsDir, it.next().file).exists()) { it.remove(); changed = true; }
+        synchronized (installedLock) {
+            Map<String, Installed> next = new LinkedHashMap<>(installed);
+            if (!next.values().removeIf(in -> !new File(modsDir, in.file).exists())) return;
+            installed = next;
+            saveInstalled();
         }
-        if (changed) saveInstalled();
     }
 
     Installed installedOf(Mod m) { return installed.get(m.id.toLowerCase(Locale.ROOT)); }

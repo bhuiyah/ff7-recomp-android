@@ -37,7 +37,8 @@ final class Setups {
         final List<Item> mods = new ArrayList<>();
     }
 
-    final List<Setup> list = new ArrayList<>();
+    /** Replaced whole, never changed in place: the pages read it while refresh() runs on another thread (GitHub #165). */
+    volatile List<Setup> list = java.util.Collections.emptyList();
     /** The community server's address (setups.json "community"), "" until it is open. */
     volatile String communityUrl = "";
     private final File cache;
@@ -51,24 +52,25 @@ final class Setups {
 
     /** The cached copy if it parses, else the one in the app. */
     void load() {
-        list.clear();
+        List<Setup> next = new ArrayList<>();
         if (cache.isFile()) {
             try {
                 String json = new String(java.nio.file.Files.readAllBytes(cache.toPath()), StandardCharsets.UTF_8);
-                parse(json, list);
-                if (!list.isEmpty()) { communityUrl = new JSONObject(json).optString("community", ""); return; }
+                parse(json, next);
+                if (!next.isEmpty()) { communityUrl = new JSONObject(json).optString("community", ""); list = next; return; }
             } catch (Exception e) {
                 Log.w(TAG, "cached setups unreadable: " + e);
-                list.clear();
+                next.clear();
             }
         }
         try (InputStream in = ctx.getAssets().open("setups.json")) {
             String json = new String(readAll(in), StandardCharsets.UTF_8);
-            parse(json, list);
+            parse(json, next);
             communityUrl = new JSONObject(json).optString("community", "");
         } catch (Exception e) {
             Log.w(TAG, "bundled setups unreadable: " + e);
         }
+        list = next;
     }
 
     /** Fetches the repository's list (with the catalogs' refresh). Null, or what went wrong. */
