@@ -239,6 +239,7 @@ void ff7_boosters_toggle_battle() {
 }
 
 extern "C" int ff7_booster_auto;   // battle_menu.cpp: the party attacks by itself (GitHub #161)
+extern "C" int ff7_booster_escape; // battle_menu.cpp: ... runs from battles by itself (GitHub #166)
 
 extern "C" void ff7_boosters_command(int cmd) {
     switch (cmd) {
@@ -265,6 +266,10 @@ extern "C" void ff7_boosters_command(int cmd) {
     case 7:
         ff7_booster_auto = !ff7_booster_auto;
         show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Auto battle: %s", ff7_booster_auto ? "ON" : "OFF");
+        break;
+    case 8:
+        ff7_booster_escape = !ff7_booster_escape;
+        show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Auto escape: %s", ff7_booster_escape ? "ON" : "OFF");
         break;
     default: break;
     }

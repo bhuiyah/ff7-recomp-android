@@ -44,6 +44,7 @@ extern char *kernel2_sections[20];
 extern uint32_t kernel2_section_counter;
 extern "C" void ff7_platform_pad_inject(unsigned short buttons);   // src/android
 extern "C" int ff7_booster_auto;
+extern "C" int ff7_booster_escape;
 
 namespace {
 
@@ -185,6 +186,26 @@ long long now_ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// ---- Auto escape (GitHub #166) -----------------------------------------------------------
+// While it is on, the party runs from every battle the game lets it run from: L1 and R1 are held for the
+// player (src/android's pad asks escape_now() at each read). The conditions are the game's own (0x4326BF,
+// which shows "Can't escape!" otherwise), so a boss or a pincer attack is fought as usual.
+constexpr uint32_t k_battle_flags = 0x9A88A6;  // the formation's: 8 = no escape
+constexpr uint32_t k_battle_layout = 0x9A88BC; // 2 and up (back attack, pincer...): no escape
+constexpr uint32_t k_party_mask = 0x9AB0B8;   // the members in the battle, a bit each
+constexpr uint32_t k_atb_speed = 0x9A8B12;    // ... and each one's, 0x44 apart: 0 when stopped or paralysed
+constexpr uint32_t k_battle_end = 0x9AB0C2;    // not 0: the battle is over (4: escaped)
+
+bool escape_now() {
+    if (!ff7_booster_escape) return false;
+    struct game_mode *m = getmode_cached();
+    if (!m || m->driver_mode != MODE_BATTLE || (rd<uint16_t>(k_battle_flags) & 8)
+        || rd<uint16_t>(k_battle_layout) >= 2 || rd<uint16_t>(k_battle_end) != 0) return false;
+    for (int i = 0; i < 3; i++)               // someone who can run
+        if ((rd<uint16_t>(k_party_mask) >> i & 1) && rd<uint16_t>(k_atb_speed + 0x44 * i) != 0) return true;
+    return false;
+}
+
 void auto_tick() {
     struct game_mode *m = getmode_cached();
     if (!m || m->driver_mode != MODE_BATTLE) { g_auto_own = -1; return; }
@@ -192,7 +213,7 @@ void auto_tick() {
     // nobody choosing; not at once, a window may close for a few frames before the next opens (the reels)
     if (st < 0 || slot >= 3) { if (++g_auto_closed > 10) g_auto_own = -1; return; }
     g_auto_closed = 0;
-    if (g.goal != G_NONE) return;
+    if (g.goal != G_NONE || escape_now()) return;   // running: no attacks meanwhile
     if (now_ms() - g_player_ms.load() < k_auto_wait_ms) { g_auto_timer = k_auto_delay; return; }
     if (--g_auto_timer > 0) return;
     g_auto_timer = k_auto_delay;
@@ -230,7 +251,8 @@ void auto_tick() {
 
 }  // namespace
 
-extern "C" { int ff7_booster_auto = 0; }       // boosters.cpp switches it
+extern "C" { int ff7_booster_auto = 0, ff7_booster_escape = 0; }   // boosters.cpp switches them
+extern "C" int ff7_bm_escape() { return escape_now() ? 1 : 0; }
 // The player pressed something (src/android's pad, a tap on the bottom screen's battle menu).
 extern "C" void ff7_bm_player_input() { g_player_ms.store(now_ms()); }
 

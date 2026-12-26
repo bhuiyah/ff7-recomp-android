@@ -46,12 +46,12 @@ and I would rather you know before you install it.
 - Keyboard support: arrow keys or number pad move; Enter, Space or Z confirm; Backspace or X
   cancel; Tab or C open the menu; V is Square; Q/Page Up and E/Page Down are L1/R1; 1/Home
   and 3/End are L2/R2; Esc or P is Start; Shift or Insert is Select.
-- Hotkeys: one button of your choice for speed, slow motion, random battles, Battle+, auto battle, save states or
+- Hotkeys: one button of your choice for speed, slow motion, random battles, Battle+, auto battle, auto escape, save states or
   the panels (**Controls** → **Shortcuts**).
 - English, French, German or Spanish (**Settings** → **Sound and text**), from the languages
   your Steam copy includes. Mods that replace text stay in their own language (most are English).
 - On-screen touch controls for devices with one screen and no controller (D-pad, A/B/X/Y,
-  L1/L2/R1/R2, Start/Select, and BOOST for speed, slow motion, no battles, Battle+ and auto battle); they hide when a controller is used. **Controls** → **On-screen
+  L1/L2/R1/R2, Start/Select, and BOOST for speed, slow motion, no battles, Battle+, auto battle and auto escape); they hide when a controller is used. **Controls** → **On-screen
   controls**: Automatic, Always or Off, their size and place, the D-pad's style, and which buttons are shown.
 - On screens wider than 16:9 (most phones), **Settings** → **Picture** → **16:9, stretched to fill** removes the
   black bars at the sides.

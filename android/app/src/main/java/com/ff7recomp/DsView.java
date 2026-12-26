@@ -1029,21 +1029,21 @@ final class DsView {
         String[] l = { "Items", "Key Items", "Materia", "World map", "Missables", "Records", battle ? "Cancel" : "Menu" };
         int[] lp = { ITEMS, KEYS, MATERIA, WORLD, MISSABLE, RECORDS, -1 };
         int speed = s.optInt("speed", 1), slow = s.optInt("slow");
-        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle" };
-        int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS, CompanionView.CMD_AUTO };
-        boolean[] on = { false, false, false, speed > 1, slow > 0, s.optInt("noenc") == 1, s.optInt("bplus") == 1, s.optInt("auto") == 1 };
-        final int rh = 36;
+        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle", "Auto escape" };
+        int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS, CompanionView.CMD_AUTO, CompanionView.CMD_ESCAPE };
+        boolean[] on = { false, false, false, speed > 1, slow > 0, s.optInt("noenc") == 1, s.optInt("bplus") == 1, s.optInt("auto") == 1, s.optInt("esc") == 1 };
+        final int rh = 32;
         for (int i = 0; i < t.length; i++) {
             int y = 34 + i * rh;
             if (i > 0) { if (i < l.length) rule(106, 244, y - 1); rule(258, 404, y - 1); }
             if (i < l.length) {
-                fit(110, y + 10, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
+                fit(110, y + 8, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
                 if (lp[i] >= 0) hit(98, y, 152, rh, K_PAGE, lp[i], 0); else hit(98, y, 152, rh, K_MENU, 0, 0);
             }
             if (i == 0 && !v.guideButton()) continue;
             int ty = v.guideButton() ? y : y - rh;   // no Guide: the other tools move up
-            text(261, ty + 10, t[i], WHITE);
-            if (i > 2) right(404, ty + 10, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
+            text(261, ty + 8, t[i], WHITE);
+            if (i > 2) right(404, ty + 8, i == 3 ? (on[3] ? s.optString("speedx", "1") : "1") + "x" : i == 4 && on[4] ? slow + "%" : on[i] ? "On" : "Off", on[i] ? GOLD : SOFT);
             if (i == 0) hit(253, ty, 159, rh, K_GUIDE, 0, 0); else hit(253, ty, 159, rh, K_CMD, cmd[i], 0);
         }
         right(404, 337, "Close", WHITE);

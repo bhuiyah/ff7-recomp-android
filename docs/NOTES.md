@@ -1697,3 +1697,11 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   1999 disc 3; in between only when the movie isn't on the save's disc. Not in the developers' rooms (blackbg3, blackbg7: they pick a disc themselves).
   It logs "[movies] ... the save says disc N". How the save got disc 3 isn't known (only DSKCG in the disc-change screens writes it, or an editor).
 - Test save for a scene in blackbgb: field 103 and bank 3's var 0x83 bit 2 plays rcktfail at once. Thor: 2.0.72 crashes the same way, 2.0.74 plays on.
+
+## 2.0.76: auto escape (#166)
+- Companion command 8 flips ff7_booster_escape ("esc" in the snapshot; not kept between starts). While it is on, the pad the game reads has L1 + R1
+  held in every battle that can be escaped. BOOST, Extras, the DS view's More and Hotkeys have it; not the deck, whose eight buttons fill the row.
+- The game's escape: 0x4326BF (each battle frame) looks at 0x9A85D4 & 0xC == 0xC; "Can't escape!" (text 0x36) when 0x9A88A6 & 8 (the formation)
+  or 0x9A88BC >= 2 (the layout) or no member can move (ATB speed 0x9A8B12 + 0x44 * n all 0). 0x4320AC counts held frames (0x9AAD06 of 0x9AAD08) and takes one off 0x9AAD0A when more than half were held;
+  at 0 the battle ends with 0x9AB0C2 |= 4. battle_menu.cpp's escape_now() has the same conditions, so bosses are played as usual.
+- Auto battle waits while the party is running.

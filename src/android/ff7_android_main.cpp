@@ -224,6 +224,7 @@ extern "C" void ff7_platform_pad_autofire(int on) { g_autofire.store(on != 0); }
 
 extern "C" unsigned short ff7_bm_filter_pad(unsigned short buttons) __attribute__((weak));
 extern "C" void ff7_bm_player_input(void) __attribute__((weak));
+extern "C" int ff7_bm_escape(void) __attribute__((weak));
 extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     if (index != 0) return 0;          // the Thor's built-in controls (and any paired pad) are pad 0
     std::lock_guard<std::mutex> lk(g_pad_lock);
@@ -256,6 +257,15 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
         static unsigned short logged;
         if (to != g_inject && logged != g_inject) { logged = g_inject; std::fprintf(stderr, "[pad] press %04X sent as %04X (the game's button mapping)\n", g_inject, to); }
         out->buttons |= to;
+    }
+    // auto escape (#166): L1 + R1 held, on whichever buttons (or triggers) Customize gave them
+    if (ff7_bm_escape && ff7_bm_escape()) {
+        const volatile uint32_t *map = (const volatile uint32_t *)(uintptr_t)FF7_PAD_MAP;
+        for (int psx = 2; psx <= 3; psx++) {
+            if (map[psx] == 0xF1) out->left_trigger = 255;
+            else if (map[psx] == 0xF2) out->right_trigger = 255;
+            else out->buttons |= ff7_pad_remap(psx == 2 ? 0x0100 : 0x0200, map);
+        }
     }
     // Customize's waits (#42; see k_cfg_wait)
     volatile uint32_t *cfg = (volatile uint32_t *)(uintptr_t)k_cfg_wait;

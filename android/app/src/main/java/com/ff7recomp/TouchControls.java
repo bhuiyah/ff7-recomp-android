@@ -75,9 +75,9 @@ final class TouchControls extends View {
     private Btn[] buttons = base;
 
     // the boosters' row (#159): the panels' commands and what each shows (boostValue)
-    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+", "Auto battle" };
-    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS, Hotkeys.AUTO };
-    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF(), new RectF() };
+    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+", "Auto battle", "Auto escape" };
+    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS, Hotkeys.AUTO, Hotkeys.ESCAPE };
+    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF() };
     private boolean boostOpen;
     private final Runnable boostRefresh = new Runnable() {
         @Override public void run() {
@@ -781,7 +781,8 @@ final class TouchControls extends View {
             case 1: return slow > 0 ? slow / 100f + "×" : null;
             case 2: return st.optInt("noenc") != 0 ? "ON" : null;
             case 3: return st.optInt("bplus") != 0 ? "ON" : null;
-            default: return st.optInt("auto") != 0 ? "ON" : null;
+            case 4: return st.optInt("auto") != 0 ? "ON" : null;
+            default: return st.optInt("esc") != 0 ? "ON" : null;
         }
     }
 

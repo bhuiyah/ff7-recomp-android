@@ -1995,7 +1995,7 @@ public class LauncherActivity extends Activity {
                 "One button of your own that changes the speed in the game, in the steps of Speed button. The game no longer gets that button.",
                 v -> askHotkey(Hotkeys.SPEED, "Speed up / down", this::refresh)));
         col.addView(valueRow("All hotkeys and shortcuts", "Controls > Shortcuts",
-                "A button of your own for slow motion, random battles, Battle+, auto battle, save and load state, the panels and the DS view.",
+                "A button of your own for slow motion, random battles, Battle+, auto battle, auto escape, save and load state, the panels and the DS view.",
                 v -> showTab("controls", 0)));
         CheckBox noBattles = new CheckBox(this);
         noBattles.setText("No random battles\nScripted battles and bosses still happen.");
@@ -5570,6 +5570,7 @@ public class LauncherActivity extends Activity {
             { "Random battles on / off", "L3 then A", Hotkeys.BATTLES },
             { "Battle+ on / off", "L3 then B", Hotkeys.BPLUS },
             { "Auto battle on / off", "", Hotkeys.AUTO },
+            { "Auto escape on / off", "", Hotkeys.ESCAPE },
             { "Save state", "Select + L1", Hotkeys.SAVE },
             { "Load state", "Select + R1", Hotkeys.LOAD },
         };
