@@ -228,16 +228,18 @@ public class CompanionView extends View {
     private final List<RectF> toggleBoxes = new ArrayList<>();
     private final List<Integer> toggleCmds = new ArrayList<>();
 
-    // Pixel Guide (a game guide app, requested in the comments): a book at the top right opens
-    // it here on the bottom screen; when it is not installed the book offers to install it.
-    static final String GUIDE_PACKAGE = "app.nanostack.pixelguide";
+    // A game guide app (GuideApp: Game Twin or Pixel Guide): a book at the top right opens it
+    // here on the bottom screen; when none is installed the book offers to install one.
+    private String guideSetting = "";              // Settings: "" = automatic (#168)
+    private GuideApp guideApp = GuideApp.GAME_TWIN;
+    void setGuideApp(String key) { guideSetting = key == null ? "" : key; refreshGuide(); }
     private android.content.Intent guide;          // null: not installed
     private long guideCheckedAt;
 
     private void refreshGuide() {
         guideCheckedAt = android.os.SystemClock.uptimeMillis();
-        try { guide = getContext().getPackageManager().getLaunchIntentForPackage(GUIDE_PACKAGE); }
-        catch (RuntimeException e) { guide = null; }
+        guideApp = GuideApp.pick(getContext(), guideSetting);
+        guide = guideApp.launchIntent(getContext());
     }
     private final RectF bookBox = new RectF();
     private boolean bookPressed;
@@ -634,7 +636,7 @@ public class CompanionView extends View {
         } else hideBox.setEmpty();
         if (!guideButton) {            // left off (Settings): an empty box at the edge, the rest moves up to it
             bookBox.set(rr - 14 * u, t + 12 * u, rr - 14 * u, t + 12 * u);
-        } else {                       // the book, top right: Pixel Guide on this screen
+        } else {                       // the book, top right: the guide app on this screen
             float s = (nar ? 72 * u : h) - 24 * u, bw = s * 1.25f;
             bookBox.set(rr - 14 * u - bw, t + 12 * u, rr - 14 * u, t + 12 * u + s);
             if (bookPressed) {
@@ -1828,7 +1830,7 @@ public class CompanionView extends View {
         }
     }
 
-    /** Pixel Guide on this (the bottom) screen: the panels step aside, and its back button
+    /** The guide app on this (the bottom) screen: the panels step aside, and its back button
      *  brings them back. Started straight from here, with no activity of ours on this screen:
      *  the Thor gives an app with an activity on the bottom screen that screen's volume (0 out
      *  of the box), which muted the game while the guide was open. Its launcher intent brings a
@@ -1842,7 +1844,7 @@ public class CompanionView extends View {
             getContext().startActivity(i, o.toBundle());
             GameActivity.guideOpened(getDisplay() != null ? getDisplay().getDisplayId() : -1);
         } catch (RuntimeException e) {
-            flash = "Pixel Guide could not open";
+            flash = guideApp.label + " could not open";
             flashUntil = System.currentTimeMillis() + 2500;
             invalidate();
         }
@@ -1883,7 +1885,7 @@ public class CompanionView extends View {
     void guideTap() {
         refreshGuide();                  // installed or removed meanwhile
         if (guide != null) openGuide();
-        else GuideInstaller.start(getContext(), getDisplay() != null ? getDisplay().getDisplayId() : -1);
+        else GuideInstaller.start(getContext(), guideApp, getDisplay() != null ? getDisplay().getDisplayId() : -1);
     }
     void command(int cmd) {
         for (Button b : buttons) if (b.cmd == cmd && b.pad == 0) { runButton(b); return; }
@@ -2515,7 +2517,7 @@ public class CompanionView extends View {
             else if (h.kind == BM_GUIDE) {
                 refreshGuide();              // installed or removed meanwhile
                 if (guide != null) openGuide();
-                else GuideInstaller.start(getContext(), getDisplay() != null ? getDisplay().getDisplayId() : -1);
+                else GuideInstaller.start(getContext(), guideApp, getDisplay() != null ? getDisplay().getDisplayId() : -1);
             }
             else nativeBattleMenu(h.kind, h.a, h.b);
             invalidate();
@@ -2598,7 +2600,7 @@ public class CompanionView extends View {
                 if (bookBox.contains(x, y)) {
                     refreshGuide();          // installed or removed meanwhile
                     if (guide != null) openGuide();   // new, or in front again where it was left (#30)
-                    else GuideInstaller.start(getContext(), getDisplay() != null ? getDisplay().getDisplayId() : -1);
+                    else GuideInstaller.start(getContext(), guideApp, getDisplay() != null ? getDisplay().getDisplayId() : -1);
                 }
                 invalidate();
                 return true;

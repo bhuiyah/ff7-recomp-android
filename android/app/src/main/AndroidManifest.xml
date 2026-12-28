@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- the game back in front on the top screen after Pixel Guide opens on the bottom one -->
+    <!-- the game back in front on the top screen after the guide app opens on the bottom one -->
     <uses-permission android:name="android.permission.REORDER_TASKS" />
     <!-- Updates from the GitHub releases, installed in the app (Updater.java). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -21,8 +21,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
-    <!-- Pixel Guide: the bottom screen's book opens it when it is installed (CompanionView) -->
+    <!-- The guide apps (GuideApp): the bottom screen's book opens it when it is installed (CompanionView) -->
     <queries>
+        <package android:name="com.twinlore.app" />
         <package android:name="app.nanostack.pixelguide" />
     </queries>
 
@@ -87,12 +88,12 @@
                 <action android:name="com.ff7recomp.test.STOP" />
             </intent-filter>
         </receiver>
-        <!-- Pixel Guide's installer answer (GuideInstaller), in the game's process -->
+        <!-- The guide app's installer answer (GuideInstaller), in the game's process -->
         <receiver
             android:name=".GuideInstaller$Result"
             android:exported="false"
             android:process=":game" />
-        <!-- Pixel Guide's install confirmation on the bottom screen (GuideInstaller): in a process
+        <!-- The guide app's install confirmation on the bottom screen (GuideInstaller): in a process
              of its own, telling the game's process through Events -->
         <receiver
             android:name=".GuideHostActivity$Events"

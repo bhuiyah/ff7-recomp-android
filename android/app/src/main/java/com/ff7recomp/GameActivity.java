@@ -43,7 +43,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private static GameActivity current;          // for CompanionView and GuideHostActivity.Events (this process)
     static GameActivity currentGame() { return current; }
 
-    /** Pixel Guide is opening on the bottom screen: the panels step aside (a Presentation is
+    /** The guide app is opening on the bottom screen: the panels step aside (a Presentation is
      *  drawn above activities), and the game is put back in front on the top screen so the
      *  pad keeps playing the game while the guide stays in view. Opened from panels on the game's
      *  own screen (Portrait, Split: one screen), the guide covers the game instead, and the back
@@ -55,7 +55,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         a.runOnUiThread(() -> {
             Display game = Compat.display(a);
             if (game != null && game.getDisplayId() == guideDisplay) {
-                Log.i(TAG, "Pixel Guide opened over the game (one screen)");
+                Log.i(TAG, "guide opened over the game (one screen)");
                 return;
             }
             if (a.companion != null) a.companion.hide();
@@ -76,7 +76,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         Log.i(TAG, "back in front" + (intent.getBooleanExtra("refocus", false) ? " (guide open)" : ""));
     }
 
-    // Low memory with another app in front on the other screen (GitHub #59). Touching Pixel Guide
+    // Low memory with another app in front on the other screen (GitHub #59). Touching the guide
     // (or any app) on the bottom screen makes it Android's top app, and the game, still on screen
     // above it, drops to "visible": with ~500 MB it was then the first thing Android's low-memory
     // killer closed, before the guide. When Android reports memory running low while the game is
@@ -124,7 +124,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         } catch (RuntimeException e) { Log.w(TAG, "game not brought back in front: " + e); }
     }
 
-    /** Android's install confirmation for Pixel Guide is on the bottom screen: the panels step
+    /** Android's install confirmation for the guide app is on the bottom screen: the panels step
      *  aside so it can be seen (guideClosed puts them back when the install ends). */
     static void panelsAside() {
         GameActivity a = current;
@@ -132,7 +132,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         a.runOnUiThread(() -> { if (a.companion != null) a.companion.hide(); });
     }
 
-    /** Pixel Guide's install ended: the panels come back. */
+    /** The guide app's install ended: the panels come back. */
     static void guideClosed() {
         GameActivity a = current;
         if (a == null) return;
@@ -142,7 +142,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         });
     }
 
-    // Switching between Pixel Guide and the panels without closing the guide (GitHub #30): the
+    // Switching between the guide app and the panels without closing the guide (GitHub #30): the
     // guide keeps running under the panels (a Presentation is drawn above activities on that
     // screen), so it is where it was left. Over the guide, a small back button brings the
     // panels back; on the panels, the book brings the guide to the front again.
@@ -1045,6 +1045,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (panel != null) panel.setGameArt(getIntent().getBooleanExtra("game_art", false));
         if (panel != null) panel.setDimScenes(getIntent().getBooleanExtra("panel_dim", true));
         if (panel != null) panel.setGuideButton(getIntent().getBooleanExtra("guide_button", true));
+        if (panel != null) panel.setGuideApp(getIntent().getStringExtra("guide_app"));   // #168
         if (panel != null) panel.setOnLeave(askQuit);
         if (panel != null) panel.setMissables(getIntent().getBooleanExtra("missables", true));
         if (panel != null) panel.setBattleMenu(getIntent().getBooleanExtra("battle_menu", true));
@@ -1239,6 +1240,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         panels.setGameArt(getIntent().getBooleanExtra("game_art", false));
         panels.setDimScenes(getIntent().getBooleanExtra("panel_dim", true));
         panels.setGuideButton(getIntent().getBooleanExtra("guide_button", true));
+        panels.setGuideApp(getIntent().getStringExtra("guide_app"));
         panels.setOnLeave(askQuit);
         panels.setMissables(getIntent().getBooleanExtra("missables", true));
         panels.setBattleMenu(getIntent().getBooleanExtra("battle_menu", true));

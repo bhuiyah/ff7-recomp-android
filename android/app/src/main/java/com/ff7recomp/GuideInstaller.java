@@ -22,32 +22,37 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Pixel Guide for the bottom screen's book when it is not installed: its latest release from
- * its own GitHub page (it is not on Google Play), handed to Android's installer, which asks the
+ * The guide app for the bottom screen's book when it is not installed: its latest release from
+ * its own GitHub page (neither is on Google Play), handed to Android's installer, which asks the
  * player to confirm (and, the first time, to allow installs from this app). Runs in the game's
  * process; the companion shows the progress.
  */
 final class GuideInstaller {
     private static final String TAG = "ff7guide";
-    private static final String RELEASES = "https://api.github.com/repos/rexmont/Pixel-Guide-Android/releases/latest";
     private static final String ACTION_DONE = "com.ff7recomp.GUIDE_INSTALLED";
 
     static volatile boolean busy;
+    private static volatile GuideApp guide = GuideApp.GAME_TWIN;     // the one being installed
     static volatile String status;          // shown on the bottom screen while busy / just after
     static volatile long statusUntil;
     private static volatile int displayId = -1;
 
-    static void start(Context ctx, int display) {
+    static void start(Context ctx, GuideApp which, int display) {
         if (busy) return;
+        if (Build.VERSION.SDK_INT < which.minSdk) {
+            say(which.label + " needs a newer Android. Choose another guide app in Settings > Second screen", 6000);
+            return;
+        }
         busy = true;
+        guide = which;
         displayId = display;
         final Context app = ctx.getApplicationContext();
         new Thread(() -> {
             try {
-                run(app);
+                run(app, which);
             } catch (Exception e) {
-                Log.w(TAG, "Pixel Guide install: " + e);
-                say("Pixel Guide could not be downloaded: " + e.getMessage(), 6000);
+                Log.w(TAG, which.label + " install: " + e);
+                say(which.label + " could not be downloaded: " + e.getMessage(), 6000);
                 busy = false;
             }
         }, "guide-install").start();
@@ -58,46 +63,53 @@ final class GuideInstaller {
         statusUntil = System.currentTimeMillis() + ms;
     }
 
-    private static void run(Context ctx) throws Exception {
-        say("Finding Pixel Guide…", 60000);
-        JSONObject rel = new JSONObject(get(RELEASES));
+    private static void run(Context ctx, GuideApp which) throws Exception {
+        say("Finding " + which.label + "…", 60000);
+        JSONObject rel = new JSONObject(get("https://api.github.com/repos/" + which.repo + "/releases/latest"));
         String version = rel.optString("tag_name");
         JSONArray assets = rel.optJSONArray("assets");
-        String url = null;
+        String url = null, digest = "";
         long size = 0;
-        for (int pass = 0; pass < 2 && url == null; pass++)          // the arm64 build first, then the universal one
+        for (int pass = 0; pass < 3 && url == null; pass++)          // the arm64 build first, then the universal one, then any
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 String n = a.optString("name");
-                if (!n.endsWith(".apk") || !n.contains(pass == 0 ? "arm64" : "universal")) continue;
+                if (!n.endsWith(".apk") || !n.contains(pass == 0 ? "arm64" : pass == 1 ? "universal" : "")) continue;
                 url = a.optString("browser_download_url");
                 size = a.optLong("size");
+                digest = a.optString("digest");
                 break;
             }
-        if (url == null || !url.startsWith("https://github.com/rexmont/Pixel-Guide-Android/"))
+        if (url == null || !url.startsWith("https://github.com/" + which.repo + "/"))
             throw new IOException("no Android download in its latest release");
         File dir = new File(ctx.getCacheDir(), "guide");
         GameBuild.deleteTree(dir);
         dir.mkdirs();
-        File apk = new File(dir, "PixelGuide.apk");
+        File apk = new File(dir, which.key + ".apk");
         HttpURLConnection c = open(url);
         if (c.getResponseCode() != 200) throw new IOException("download failed (" + c.getResponseCode() + ")");
         long total = c.getContentLengthLong() > 0 ? c.getContentLengthLong() : size, got = 0;
+        java.security.MessageDigest sha = java.security.MessageDigest.getInstance("SHA-256");
         try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(apk)) {
             byte[] b = new byte[1 << 16];
             int shown = -1;
             for (int n; (n = in.read(b)) > 0; ) {
                 o.write(b, 0, n);
+                sha.update(b, 0, n);
                 got += n;
                 int pc = total > 0 ? (int) (100 * got / total) : 0;
-                if (pc != shown) { shown = pc; say("Downloading Pixel Guide " + version + "… " + pc + "%", 60000); }
+                if (pc != shown) { shown = pc; say("Downloading " + which.label + " " + version + "… " + pc + "%", 60000); }
             }
         }
         if (size > 0 && apk.length() != size) throw new IOException("the download was incomplete");
-        say("Installing Pixel Guide: confirm on this screen", 60000);
+        StringBuilder hex = new StringBuilder("sha256:");
+        for (byte x : sha.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", x));
+        if (digest.startsWith("sha256:") && !digest.equalsIgnoreCase(hex.toString()))   // as GitHub lists it
+            throw new IOException("the download was damaged");
+        say("Installing " + which.label + ": confirm on this screen", 60000);
         PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        sp.setAppPackageName(CompanionView.GUIDE_PACKAGE);
+        sp.setAppPackageName(which.pkg);
         int id = pi.createSession(sp);
         try (PackageInstaller.Session s = pi.openSession(id)) {
             try (InputStream in = new FileInputStream(apk); OutputStream o = s.openWrite("base.apk", 0, apk.length())) {
@@ -156,11 +168,11 @@ final class GuideInstaller {
             }
             busy = false;
             GameActivity.guideClosed();
-            if (st == PackageInstaller.STATUS_SUCCESS) say("Pixel Guide installed: tap the book to open it", 6000);
+            if (st == PackageInstaller.STATUS_SUCCESS) say(guide.label + " installed: tap the book to open it", 6000);
             else {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                say(st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Pixel Guide install cancelled"
-                        : "Pixel Guide was not installed" + (msg != null ? ": " + msg : ""), 6000);
+                say(st == PackageInstaller.STATUS_FAILURE_ABORTED ? guide.label + " install cancelled"
+                        : guide.label + " was not installed" + (msg != null ? ": " + msg : ""), 6000);
                 Log.w(TAG, "install status " + st + " " + msg);
             }
         }

@@ -88,10 +88,10 @@ and I would rather you know before you install it.
   to the top screen, drawn over the battle: the enemies' names and HP bars at the top left, the
   party's HP and ATB at the bottom right. A tapped command opens its list or the targets
   (**All enemies** when the action can hit them all), and the book opens the guide in one tap.
-- The book at the bottom screen's top right opens [Pixel Guide](https://pixelguide.app) there,
+- The book at the bottom screen's top right opens a guide app there, [Game Twin](https://github.com/alpha-minus/game-twin) (free) or [Pixel Guide](https://pixelguide.app),
   over the panels, while the controller keeps playing the game; closing it brings the panels back.
-  It reopens where you left it (keep your FF7 guide open in it). Without Pixel Guide, the book
-  downloads it from its GitHub releases and Android asks you to confirm the install.
+  It reopens where you left it (keep your FF7 guide open in it). Without either, the book
+  downloads Game Twin from its GitHub releases (Pixel Guide before Android 13; **Guide app** in the settings picks one) and Android asks you to confirm the install.
 - Game boosters as in the console re-releases (speed, no random battles, battle enhancement), and **auto battle**: the party attacks
   by itself and uses its Limits; your own buttons always come first.
 - Steam achievements on your own Steam account (see [Steam achievements](#steam-achievements)),
@@ -104,7 +104,7 @@ On the AYN Thor, with mods from the 7th Heaven catalogs (Tsunamods' Finishing To
 
 | | |
 |---|---|
-| ![Cosmo Canyon on the top screen; the party, location, playtime, the Pixel Guide book and the touch deck on the bottom screen](docs/images/dual-screen-field.jpg) | ![A battle at 118 FPS with the widescreen battle layout; enemy HP and the touch deck on the bottom screen](docs/images/dual-screen-battle.jpg) |
+| ![Cosmo Canyon on the top screen; the party, location, playtime, the guide book and the touch deck on the bottom screen](docs/images/dual-screen-field.jpg) | ![A battle at 118 FPS with the widescreen battle layout; enemy HP and the touch deck on the bottom screen](docs/images/dual-screen-battle.jpg) |
 | **Dual screen: field** | **Dual screen: battle** |
 | ![The world map near Wutai on the top screen; the whole world map with the party's position on the bottom screen](docs/images/dual-screen-world-map.jpg) | ![Cosmo Canyon with the CRT filter: scanlines and a phosphor mask](docs/images/crt-filter.jpg) |
 | **Dual screen: world map, with where you are** | **CRT filter** |

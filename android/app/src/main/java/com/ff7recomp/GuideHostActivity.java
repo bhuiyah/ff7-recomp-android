@@ -6,12 +6,12 @@ import android.os.Bundle;
 import android.util.Log;
 
 /**
- * Android's install confirmation for Pixel Guide (GuideInstaller), shown on the bottom screen.
+ * Android's install confirmation for a guide app (GuideInstaller), shown on the bottom screen.
  * The companion is a Presentation, which Android draws above activities on that screen, so it
  * steps aside while the confirmation is up. This invisible activity sits under it: once the
  * confirmation is gone it is in front again, puts the panels back and finishes.
  *
- * Pixel Guide itself is opened straight from the panels (CompanionView.openGuide), with nothing
+ * The guide itself is opened straight from the panels (CompanionView.openGuide), with nothing
  * of ours left on that screen: the Thor's firmware gives an app with an activity on the bottom
  * screen that screen's volume ("secondary screen volume", 0 out of the box), and an activity
  * kept under the guide muted the game for as long as the guide stayed open. This one runs in a

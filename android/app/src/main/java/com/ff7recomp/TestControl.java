@@ -61,6 +61,7 @@ public class TestControl extends BroadcastReceiver {
                                        "touch_extra", "touch_lstick", "modcache_internal", "touch_float", "touch_single", "game_art", "battle_menu", "battle_menu_hide", "battle_menu_full", "ds_view", "ds_view_below", "ds_fill", "missables", "panel_dim", "guide_button", "panel_button", "modcache_clear_on_close", "cache_refresh", "pip", "crt_curvature", "crt_vignette", "catch_up" })
             TYPES.put(k, Boolean.class);
         TYPES.put("quickboot", String.class);
+        TYPES.put("guide_app", String.class);          // "", gametwin, pixelguide (GuideApp, #168)
         TYPES.put("slang_preset", String.class);       // RetroArch preset, relative to files/shaders ("" = off) (#114)
         TYPES.put("touch_hidden", String.class);          // Buttons shown: "L2,R2,DPAD" hides these (#88)
         TYPES.put("touch_layout", String.class);

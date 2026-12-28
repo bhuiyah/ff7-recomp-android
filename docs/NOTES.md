@@ -1712,3 +1712,9 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   drawn as the Item menu's first tab, beside the mod's own "Ordenar" and "Objetos clave".
 - ff7_hext.cpp marks the data bytes the mods' hext files change; ff7_hext_changed_text(va, end) keeps FFNx from translating such a text.
   An interface mod that changes an English menu text therefore shows it in English in those languages.
+
+## 2.0.76: Game Twin as the book's guide app (#168)
+- Pixel Guide 2.0's free edition holds one game at a time. GuideApp.java lists the apps the book can open: Game Twin (com.twinlore.app, GPL-3, Android 13+)
+  and Pixel Guide. Setting guide_app: "" (the installed one; Game Twin with both or neither), gametwin, pixelguide.
+- GuideInstaller takes the latest release's APK from the app's own GitHub page and checks it against the SHA-256 GitHub lists.
+- Game Twin's site is game-twin.app (its README); game-twin.com, in the request, isn't named there: don't link it.
