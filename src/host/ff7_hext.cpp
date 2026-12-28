@@ -107,6 +107,18 @@ const char *code_status(uint32_t va, const std::vector<uint8_t> &before, uint32_
     return covered ? "patched code differs from every lifted variant" : "patched code not lifted";
 }
 
+// Game data bytes the mods' hext files changed (the exe's .data and .rdata, where its text is).
+constexpr uint32_t DATA_LO = TEXT_HI, DATA_HI = 0x009A0000u;
+std::vector<bool> g_mod_data;                       // empty: no mod changed any
+
+void note_mod_data(uint32_t va, const std::vector<uint8_t> &before, const uint8_t *now) {
+    for (uint32_t i = 0; i < before.size(); i++) {
+        if (before[i] == now[i] || va + i < DATA_LO || va + i >= DATA_HI) continue;
+        if (g_mod_data.empty()) g_mod_data.resize(DATA_HI - DATA_LO);
+        g_mod_data[va + i - DATA_LO] = true;
+    }
+}
+
 struct Ctx { int files = 0, writes = 0, data_writes = 0, code_ok = 0, code_bad = 0, errors = 0, delayed = 0, interpreted = 0, header_writes = 0; };
 
 // Every function holding [va, va+n) runs interpreted from now on (ff7_functions_covering).
@@ -190,7 +202,7 @@ void apply_one(const std::string &mod, const std::string &file, const std::strin
             std::vector<uint8_t> before((const uint8_t *)(uintptr_t)va, (const uint8_t *)(uintptr_t)va + n);
             std::memcpy((void *)(uintptr_t)va, b, n);
             c.writes++;
-            if (!code) { c.data_writes++; return; }
+            if (!code) { c.data_writes++; note_mod_data(va, before, b); return; }
             if (const char *why = code_status(va, before, n)) {
                 interpret_at(mod, file, va, n, why, c);
             } else {
@@ -231,6 +243,18 @@ void apply_one(const std::string &mod, const std::string &file, const std::strin
 }
 
 }  // namespace
+
+// Did a mod's hext change the text at va (up to and including its end byte)? FFNx's French,
+// German and Spanish menu texts are looked up by address (ff7/multilanguage.cpp): one a mod
+// has rewritten, or put other text in, must show as the mod wrote it (GitHub #167).
+extern "C" int ff7_hext_changed_text(uint32_t va, uint8_t end) {
+    if (g_mod_data.empty()) return 0;
+    for (uint32_t i = 0; i < 128 && va + i >= DATA_LO && va + i < DATA_HI; i++) {
+        if (g_mod_data[va + i - DATA_LO]) return 1;
+        if (*(const uint8_t *)(uintptr_t)(va + i) == end) break;
+    }
+    return 0;
+}
 
 extern "C" void ff7_hext_apply_mods(void) {
     Ctx c;

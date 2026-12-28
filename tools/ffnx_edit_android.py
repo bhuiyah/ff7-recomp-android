@@ -2228,6 +2228,7 @@ EDITS = [
      'namespace ff7::multilanguage\n{\nnamespace\n{\n',
      '#ifdef FFNX_ANDROID\n'
      '#include "ffnx_guest.h"\n'
+     'extern "C" int ff7_hext_changed_text(uint32_t va, uint8_t end);   // FF7Recomp: src/host/ff7_hext.cpp (#167)\n'
      '// FF7Recomp: a guest-memory copy of one of FFNx\'s constant tables (made once), for values\n'
      '// the game reads; guest memory (the tables FFNx fills) is its own address.\n'
      'static uint32_t ml_guest(const void *p, size_t n)\n{\n'
@@ -2274,6 +2275,26 @@ EDITS = [
     ('ff7/multilanguage.cpp', 'reinterpret_cast<void *>(draw_text)', 'ML_FN(draw_text)', 'all'),
     ('ff7/multilanguage.cpp', 'reinterpret_cast<void *>(draw_text_fixed)', 'ML_FN(draw_text_fixed)', 'all'),
     ('ff7/multilanguage.cpp', 'reinterpret_cast<void *>(draw_ascii)', 'ML_FN(draw_ascii)', 'all'),
+    # GitHub #167: the texts are looked up by address. A translation mod that rewrote or moved the
+    # menu's texts (its "Use" where the game has "Do you really want to remove this?") got the
+    # built-in translation of the text that used to be there, drawn over its neighbours.
+    ('ff7/multilanguage.cpp',
+     '\tif (entry == translations.end())\n'
+     '\t\treturn text;\n',
+     '\tif (entry == translations.end())\n'
+     '\t\treturn text;\n'
+     '#ifdef FFNX_ANDROID\n'
+     "\tif (ff7_hext_changed_text(entry->first, 0xFF)) return text;   // FF7Recomp (#167): a mod's own text\n"
+     '#endif\n'),
+    ('ff7/multilanguage.cpp',
+     '\tif (entry != ascii_translations.end())\n'
+     '\t{\n',
+     '#ifdef FFNX_ANDROID\n'
+     '\tif (entry != ascii_translations.end() && !ff7_hext_changed_text(entry->first, 0))   // FF7Recomp (#167)\n'
+     '#else\n'
+     '\tif (entry != ascii_translations.end())\n'
+     '#endif\n'
+     '\t{\n'),
     # The language's archive paths are code writes the game runs before its first frame.
     ('ff7_opengl.cpp',
      '\tif(ff7_2026_rerelease && !ff7_japanese_edition) ff7::multilanguage::init();\n',

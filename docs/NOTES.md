@@ -1705,3 +1705,10 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   or 0x9A88BC >= 2 (the layout) or no member can move (ATB speed 0x9A8B12 + 0x44 * n all 0). 0x4320AC counts held frames (0x9AAD06 of 0x9AAD08) and takes one off 0x9AAD0A when more than half were held;
   at 0 the battle ends with 0x9AB0C2 |= 4. battle_menu.cpp's escape_now() has the same conditions, so bosses are played as usual.
 - Auto battle waits while the party is running.
+
+## 2.0.76: a translation mod's menu texts with the game in French, German or Spanish (#167)
+- FFNx's multilanguage.cpp looks the menu texts up by address, after the mods' hext files have run. A mod that rewrote a text, or put another one
+  in its place, still got the built-in translation of what the English exe has there: "¿Realmente deseas eliminarlo?" (0x920B18 / 0x922920)
+  drawn as the Item menu's first tab, beside the mod's own "Ordenar" and "Objetos clave".
+- ff7_hext.cpp marks the data bytes the mods' hext files change; ff7_hext_changed_text(va, end) keeps FFNx from translating such a text.
+  An interface mod that changes an English menu text therefore shows it in English in those languages.
