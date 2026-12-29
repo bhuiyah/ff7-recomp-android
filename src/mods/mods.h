@@ -59,6 +59,10 @@ unsigned ff7_mods_count(void);
 typedef void (*ff7_mods_hext_cb)(const char *mod, const char *file, const char *text, unsigned len, void *ctx);
 void ff7_mods_hext(ff7_mods_hext_cb cb, void *ctx);
 
+/* The game's files come from data/lang-<language>/ from now on ("en"): FFNx changed the language
+ * because a mod is itself a translation of the English game (GitHub #167). */
+void ff7_mods_set_language(const char *language);
+
 #ifdef __cplusplus
 }
 #endif

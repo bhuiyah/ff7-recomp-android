@@ -2295,6 +2295,55 @@ EDITS = [
      '\tif (entry != ascii_translations.end())\n'
      '#endif\n'
      '\t{\n'),
+    # A translation mod for the English game (its hext files changed a third or more of the texts
+    # FFNx would translate) also brings dialogue, menu pictures and label rectangles made for the
+    # English files. In French, German or Spanish the game opens others (field/sflevel.lgp,
+    # menu/menu_sp.lgp) and never saw them: it runs as the English game then, which the mod translates.
+    ('ff7/multilanguage.h',
+     'void init();\n',
+     'void init();\n'
+     '#ifdef FFNX_ANDROID\n'
+     'bool mod_translates(long language);   // FF7Recomp (#167)\n'
+     '#endif\n'),
+    ('ff7/multilanguage.cpp',
+     'void init()\n{\n\tconst char *help_texture;\n',
+     '#ifdef FFNX_ANDROID\n'
+     'template<size_t Count>\n'
+     'static bool mostly_changed(const data::Text (&text)[Count])\n{\n'
+     '\tsize_t changed = 0;\n'
+     '\tfor (const auto &entry : text) changed += ff7_hext_changed_text(entry.address, 0xFF) != 0;\n'
+     '\tif (changed) fprintf(stderr, "[language] the mods changed %zu of %zu menu texts\\n", changed, Count);\n'
+     '\treturn changed * 3 >= Count;\n'
+     '}\n\n'
+     'bool mod_translates(long language)\n{\n'
+     '\tswitch (language)\n\t{\n'
+     '\tcase GAME_LANGUAGE_FR: return mostly_changed(data::fr_text);\n'
+     '\tcase GAME_LANGUAGE_DE: return mostly_changed(data::de_text);\n'
+     '\tcase GAME_LANGUAGE_SP: return mostly_changed(data::es_text);\n'
+     '\t}\n'
+     '\treturn false;\n'
+     '}\n'
+     '#endif\n\n'
+     'void init()\n{\n\tconst char *help_texture;\n'),
+    ('cfg.cpp', '#include "log.h"\n',
+     '#include "log.h"\n'
+     '#ifdef FFNX_ANDROID\n'
+     '#include <sys/stat.h>\n'
+     '#include "ff7/multilanguage.h"\n'
+     'extern "C" void ff7_mods_set_language(const char *language);   // FF7Recomp: src/mods/mods.cpp\n'
+     '#endif\n'),
+    ('cfg.cpp', '\tgame_language = config["game_language"].value_or(GAME_LANGUAGE_AUTO);\n',
+     '\tgame_language = config["game_language"].value_or(GAME_LANGUAGE_AUTO);\n'
+     '#ifdef FFNX_ANDROID\n'
+     '\t// FF7Recomp (#167): the mods\' hext files have run by now\n'
+     '\tstruct stat lang_en;\n'
+     '\tif (!ff8 && ff7::multilanguage::mod_translates(game_language) && stat("data/lang-en", &lang_en) == 0)\n'
+     '\t{\n'
+     '\t\tfprintf(stderr, "[language] a mod translates the English game: its files are used\\n");\n'
+     '\t\tgame_language = GAME_LANGUAGE_EN;\n'
+     '\t\tff7_mods_set_language("en");\n'
+     '\t}\n'
+     '#endif\n'),
     # The language's archive paths are code writes the game runs before its first frame.
     ('ff7_opengl.cpp',
      '\tif(ff7_2026_rerelease && !ff7_japanese_edition) ff7::multilanguage::init();\n',

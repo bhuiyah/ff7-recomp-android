@@ -1712,6 +1712,10 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   drawn as the Item menu's first tab, beside the mod's own "Ordenar" and "Objetos clave".
 - ff7_hext.cpp marks the data bytes the mods' hext files change; ff7_hext_changed_text(va, end) keeps FFNx from translating such a text.
   An interface mod that changes an English menu text therefore shows it in English in those languages.
+- The same mod's dialogue and Oxanium "PG" label: Spanish opens field/sflevel.lgp and menu/menu_sp.lgp and uses the Spanish label rectangles, so the
+  mod's files (made for the English names and layout) were never opened, or cut in the wrong place. The reporter: all of it is right with Language = English.
+  So when the hext files changed at least a third of the texts FFNx would translate, the language becomes English for that run (cfg.cpp,
+  multilanguage::mod_translates; ff7.log: "[language] ..."). The third is a guess at what separates a translation from an interface mod: not measured on either.
 
 ## 2.0.76: Game Twin as the book's guide app (#168)
 - Pixel Guide 2.0's free edition holds one game at a time. GuideApp.java lists the apps the book can open: Game Twin (com.twinlore.app, GPL-3, Android 13+)

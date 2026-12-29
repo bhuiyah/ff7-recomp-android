@@ -1482,6 +1482,11 @@ extern "C" char *ff7_mods_conflicts_json(const char *profile_path) {
     return out;
 }
 
+extern "C" void ff7_mods_set_language(const char *language) {
+    std::lock_guard<std::mutex> lk(g.lock);
+    g.language = lower(language);
+}
+
 extern "C" unsigned ff7_mods_count(void) {
     std::lock_guard<std::mutex> lk(g.lock);
     return (unsigned)g.map.size();
