@@ -159,6 +159,7 @@ public class LauncherActivity extends Activity {
 
     // ---- updates (Updater.java)
     private TextView updateLine;                   // Settings page: the updater's status
+    private Button updateGo;                       // and its button: Update to N, or Install N once downloaded
     private String updateShown = "";
 
     /** Check GitHub for a newer release: when the launcher opens (every 6 hours at most) or on
@@ -202,7 +203,7 @@ public class LauncherActivity extends Activity {
         ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Update available: " + r.version)
                 .setMessage("You have " + Updater.installedVersion(this) + ". Your game files, mods and saves stay.\n\n" + notes)
-                .setPositiveButton("Update now", (d, w) -> installUpdate())
+                .setPositiveButton(Updater.downloaded(this, r) ? "Install" : "Update now", (d, w) -> installUpdate())
                 .setNegativeButton("Later", null)
                 .setNeutralButton("Skip this version", (d, w) -> prefs.edit().putString("update_skipped", r.version).apply())
                 .show());
@@ -223,7 +224,7 @@ public class LauncherActivity extends Activity {
                 runOnUiThread(() -> toastDialog(Updater.status));
             }
         }, "update").start();
-        show("settings");
+        showTab("settings", 5);          // Start: the status and Install are there
     }
 
     private void sound(int id) {
@@ -254,6 +255,7 @@ public class LauncherActivity extends Activity {
     private final Runnable buildTick = new Runnable() {
         @Override public void run() {
             if (updateLine != null && !updateLine.getText().toString().equals(updateText())) updateLine.setText(updateText());
+            if (updateGo != null && Updater.available != null && !updateGo.getText().toString().equals(updateLabel())) updateGo.setText(updateLabel());
             if (JobService.running != null) {
                 if (jobLine != null && JobService.status != null && !jobLine.getText().toString().equals(JobService.status)
                         && !jobLine.getText().toString().equals("Pausing…")) jobLine.setText(JobService.status);
@@ -280,6 +282,11 @@ public class LauncherActivity extends Activity {
             ticker.postDelayed(this, 500);
         }
     };
+
+    private String updateLabel() {
+        Updater.Release r = Updater.available;
+        return (Updater.downloaded(this, r) ? "Install " : "Update to ") + r.version;
+    }
 
     private String updateText() {
         return Updater.percent >= 0 ? Updater.status + " · " + Updater.percent + "%" : Updater.status;
@@ -616,6 +623,7 @@ public class LauncherActivity extends Activity {
         actionSlots.clear();
         progressViews.clear();
         updateLine = null;
+        updateGo = null;
         queueSig = queueSignature();
         // the same page again (a mod switched on or off, a setting changed): keep its scroll
         // position, not back to the top (GitHub #32)
@@ -1811,7 +1819,8 @@ public class LauncherActivity extends Activity {
         LinearLayout ub = new LinearLayout(this);
         ub.addView(button("Check now", v -> checkUpdates(true)));
         if (up != null) {
-            Button go = button("Update to " + up.version, v -> installUpdate());
+            Button go = button(updateLabel(), v -> installUpdate());
+            updateGo = go;
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.leftMargin = dp(12);
             ub.addView(go, lp);

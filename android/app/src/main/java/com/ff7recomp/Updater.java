@@ -26,7 +26,8 @@ import org.json.JSONObject;
  * installed with PackageInstaller; Android asks the player to confirm (and, the first time, to
  * allow installs from FF7Recomp). An update keeps the game files, mods and saves: it must be signed
  * with the same key as the installed APK (release builds are; a self-built debug APK cannot take
- * a release update).
+ * a release update). The download is kept until the update is installed, so an install that was
+ * cancelled, or whose window never showed, is tried again without downloading it again (GitHub #170).
  */
 final class Updater {
     private static final String TAG = "FF7Update";
@@ -46,6 +47,15 @@ final class Updater {
     static volatile int percent = -1;         // download progress, -1 = none
     static volatile boolean busy;
     static volatile long lastCheck;
+    private static volatile int session = -1;  // the install Android was last asked for
+
+    private static File dir(Context ctx) { return new File(ctx.getCacheDir(), "update"); }
+    private static File apk(Context ctx, Release r) { return new File(dir(ctx), "FF7Recomp-" + r.version + ".apk"); }
+
+    /** The release's APK is here, whole: installing it needs no download. */
+    static boolean downloaded(Context ctx, Release r) {
+        return r != null && r.apkSize > 0 && apk(ctx, r).length() == r.apkSize;
+    }
 
     static String installedVersion(Context ctx) {
         try {
@@ -120,15 +130,41 @@ final class Updater {
             throw new IOException("unexpected answer from GitHub");
         }
         available = best;
+        if (best == null) GameBuild.deleteTree(dir(ctx));   // the last update's download: installed
         return best;
     }
 
-    /** Download the release's APK and hand it to the system installer (caller's thread). */
+    /** Download the release's APK, unless it is here already, and hand it to the system installer (caller's thread). */
     static void install(Context ctx, Release r) throws IOException {
-        File dir = new File(ctx.getCacheDir(), "update");
-        GameBuild.deleteTree(dir);
-        dir.mkdirs();
-        File apk = new File(dir, "FF7Recomp-" + r.version + ".apk");
+        File apk = apk(ctx, r);
+        if (!downloaded(ctx, r)) download(ctx, r, apk);
+        status = "Installing " + r.version;
+        percent = -1;
+        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
+        int old = session;
+        session = -1;                        // its answer no longer counts (InstallResult)
+        if (old >= 0) try { pi.abandonSession(old); } catch (RuntimeException e) { Log.i(TAG, "session " + old + " was over"); }
+        PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        sp.setAppPackageName(ctx.getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+        int id = pi.createSession(sp);
+        try (PackageInstaller.Session s = pi.openSession(id)) {
+            try (InputStream in = new FileInputStream(apk); OutputStream o = s.openWrite("base.apk", 0, apk.length())) {
+                byte[] b = new byte[1 << 16];
+                for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+                s.fsync(o);
+            }
+            Intent done = new Intent(ctx, InstallResult.class).setAction(ACTION_DONE);
+            PendingIntent p = PendingIntent.getBroadcast(ctx, id, done,
+                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
+            session = id;
+            s.commit(p.getIntentSender());
+        }
+    }
+
+    private static void download(Context ctx, Release r, File apk) throws IOException {
+        GameBuild.deleteTree(dir(ctx));      // an older version's, or part of one
+        dir(ctx).mkdirs();
         percent = 0;
         status = "Downloading " + r.version;
         HttpURLConnection c = (HttpURLConnection) new URL(r.apkUrl).openConnection();
@@ -147,24 +183,6 @@ final class Updater {
             }
         }
         if (r.apkSize > 0 && apk.length() != r.apkSize) throw new IOException("the download was incomplete");
-        status = "Installing " + r.version;
-        PackageInstaller pi = ctx.getPackageManager().getPackageInstaller();
-        PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
-        sp.setAppPackageName(ctx.getPackageName());
-        if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
-        int id = pi.createSession(sp);
-        try (PackageInstaller.Session s = pi.openSession(id)) {
-            try (InputStream in = new FileInputStream(apk); OutputStream o = s.openWrite("base.apk", 0, apk.length())) {
-                byte[] b = new byte[1 << 16];
-                for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
-                s.fsync(o);
-            }
-            Intent done = new Intent(ctx, InstallResult.class).setAction(ACTION_DONE);
-            PendingIntent p = PendingIntent.getBroadcast(ctx, id, done,
-                    PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0));
-            s.commit(p.getIntentSender());
-        }
-        percent = -1;
     }
 
     /** The installer's answer: ask the player to confirm, or report how it ended. */
@@ -172,24 +190,36 @@ final class Updater {
         @Override
         public void onReceive(Context ctx, Intent intent) {
             int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            if (id != session && session >= 0 || st == PackageInstaller.STATUS_FAILURE_ABORTED && session < 0) {
+                Log.i(TAG, "session " + id + " answered " + st + " after a new try");
+                return;
+            }
             if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm != null) ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                status = "Waiting for you to confirm the update";
+                // Android says nothing when its window could not show, or was left without an answer:
+                // the player can go on, and press Install to be asked again (#170)
+                status = "Waiting for you to confirm the update. If Android shows no window, press Install.";
+                busy = false;
                 return;
             }
             busy = false;
             percent = -1;
+            session = -1;
             if (st == PackageInstaller.STATUS_SUCCESS) {
                 status = "Updated";
                 available = null;
             } else {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                status = st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Update cancelled"
+                status = st == PackageInstaller.STATUS_FAILURE_ABORTED ? "Update cancelled. It stays downloaded: press Install to try again."
                         : st == PackageInstaller.STATUS_FAILURE_CONFLICT || st == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
                           ? "This update is signed differently from the installed app (a self-built APK?): install it by hand"
                           : "Update failed" + (msg != null ? ": " + msg : "");
                 Log.w(TAG, "install status " + st + " " + msg);
+                // a download Android can't use must not be offered again; these say nothing against it
+                if (st != PackageInstaller.STATUS_FAILURE_ABORTED && st != PackageInstaller.STATUS_FAILURE_BLOCKED
+                        && st != PackageInstaller.STATUS_FAILURE_STORAGE) GameBuild.deleteTree(dir(ctx));
             }
         }
     }
