@@ -3446,6 +3446,7 @@ public class LauncherActivity extends Activity {
                 @Override public void done(String error) {
                     runOnUiThread(() -> {
                         cancel[0] = null;
+                        if (codeDlg[0] != null) codeDlg[0].dismiss();   // approved in the Steam app, or it failed
                         if (!open[0]) { refresh(); return; }
                         if (error == null || error.startsWith("signed in")) {
                             dlg.dismiss();
@@ -3466,7 +3467,7 @@ public class LauncherActivity extends Activity {
         LinearLayout f = column();
         f.setPadding(dp(24), dp(8), dp(24), dp(8));
         f.addView(text((wrong ? "Steam did not accept that code. " : "")
-                + (email == null ? "Type the current code from your authenticator (a password manager such as Bitwarden, or the Steam app)."
+                + (email == null ? "Type the current code from your authenticator (a password manager such as Bitwarden, or the Steam app), or approve the sign-in in the Steam app."
                 : "Type the code Steam sent to your email address" + (email.isEmpty() ? "" : " (" + email + ")") + "."), 15, TEXT));
         EditText code = new EditText(this);
         code.setHint("Steam Guard code");
