@@ -74,6 +74,23 @@ void spoils_hook() {
     callee();   // what the call did
 }
 
+// Full EXP for those who sat the battle out (GitHub #171; boosters.txt benchexp=full). After paying
+// the party the game calls 0x5C6E7B with the PHS members not in it (a bit each); it pays each of
+// them half of the battle's total (0x99E2C0), rounded down, with the level-ups. The total is
+// doubled for that one call, so the half is all of it, and put back for the results screen.
+constexpr uint32_t k_bench_call = 0x431817, k_bench_callee = 0x5C6E7B;
+bool g_bench_full;
+
+void bench_exp_hook(uint32_t members) {
+    uint32_t &exp = *reinterpret_cast<uint32_t *>(static_cast<uintptr_t>(k_total_exp));
+    const uint32_t total = exp;
+    exp = scaled(total, 2, 2u * 9999999u);
+    const gfn<void(uint32_t)> callee(k_bench_callee);
+    callee(members);   // what the call did
+    exp = total;
+    std::fprintf(stderr, "[boosters] battle EXP %u in full to the members not in the party (0x%03X)\n", total, members);
+}
+
 // A battle's clock held for good (GitHub #108). Scripts hold the ATB while something plays: animation
 // opcode 0xBF and camera opcode 0xD7 write a byte (0xBFCDF0), and 0x4254E8 turns it into bit 0 of
 // 0xBF2E08, which stops the battle's clock (0x4372B0). The script clears it when it is done: the
@@ -193,6 +210,8 @@ void read_defaults() {
         } else if (!std::strcmp(key, "ap")) {
             const int g = std::atoi(val);
             if (g >= 1 && g <= 100) g_ap_mult = g;
+        } else if (!std::strcmp(key, "benchexp")) {
+            g_bench_full = !std::strcmp(val, "full");
         } else if (!std::strcmp(key, "autofire")) {
             g_autofire = !std::strcmp(val, "on");
         } else if (!std::strcmp(key, "alwaysrun")) {
@@ -207,6 +226,12 @@ void read_defaults() {
         int32_t rel; std::memcpy(&rel, site + 1, 4);
         if (site[0] == 0xE8 && k_spoils_call + 5 + (uint32_t)rel == k_spoils_callee) replace_call(k_spoils_call, &spoils_hook);
         else std::fprintf(stderr, "[boosters] battle spoils code changed (a mod?): gil/EXP/AP boosters off\n");
+    }
+    if (g_bench_full) {
+        const uint8_t *site = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(k_bench_call));
+        int32_t rel; std::memcpy(&rel, site + 1, 4);
+        if (site[0] == 0xE8 && k_bench_call + 5 + (uint32_t)rel == k_bench_callee) replace_call(k_bench_call, &bench_exp_hook);
+        else std::fprintf(stderr, "[boosters] bench EXP code changed (a mod?): full EXP for everyone off\n");
     }
     std::fprintf(stderr, "[boosters] defaults: speed %gx (button steps %d), random battles %s, battle enhancement %s, frame skipping %s, catch-up %s\n",
                  gamehacks.getCurrentSpeedhack(), g_speed_steps, gamehacks.companionBattlesWanted() ? "on" : "off",

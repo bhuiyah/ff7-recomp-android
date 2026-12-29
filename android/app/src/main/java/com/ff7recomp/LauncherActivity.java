@@ -2030,6 +2030,13 @@ public class LauncherActivity extends Activity {
         col.addView(saveAny);
         multiplierRow(col, "Gil from battles", "gil");
         multiplierRow(col, "EXP from battles", "exp");    // GitHub #32
+        CheckBox bench = new CheckBox(this);              // GitHub #171
+        bench.setText("Full EXP for everyone\nCharacters in the PHS who aren't in the party get all of a battle's EXP. The game gives them half.");
+        bench.setTextColor(TEXT);
+        bench.setTextSize(16);
+        bench.setChecked(prefs.getBoolean("bench_exp", false));
+        bench.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("bench_exp", on).apply());
+        col.addView(bench);
         multiplierRow(col, "AP from battles (materia growth)", "ap");
         col.addView(space(16));
         col.addView(heading("Display"));
@@ -4004,7 +4011,7 @@ public class LauncherActivity extends Activity {
                                   prefs.getInt("perf", 1) != 2, prefs.getBoolean("save_anywhere", false),
                                   prefs.getInt("gil", 1), prefs.getInt("exp", 1), prefs.getInt("ap", 1),
                                   prefs.getBoolean("autofire", false), prefs.getInt("rumble", 0),
-                                  prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true));
+                                  prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true), prefs.getBoolean("bench_exp", false));
             install.writeCompanion("off");   // battle windows stay on the top screen
             runOnUiThread(() -> {
               sGameStarted = sCloseAfterGame;
