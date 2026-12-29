@@ -1722,3 +1722,10 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   and Pixel Guide. Setting guide_app: "" (the installed one; Game Twin with both or neither), gametwin, pixelguide.
 - GuideInstaller takes the latest release's APK from the app's own GitHub page and checks it against the SHA-256 GitHub lists.
 - Game Twin's site is game-twin.app (its README); game-twin.com, in the request, isn't named there: don't link it.
+
+## 2.0.76: a build on an Android that can't run ARM64 programs says so (#169)
+- BlueStacks 5 on an x86 PC: "syntax error: unexpected ')'" from the first process. Apps are translated in-process there, but the
+  kernel can't exec the APK's ARM64 programs (python, clang), so nice falls back to sh, which reads the ELF as a script.
+- Reproduced on ff7-emu (x86_64) as root: `echo 0 > /proc/sys/fs/binfmt_misc/arm64_exe` and arm64_dyn (1 turns them back on).
+  With them on, Google's image runs the programs through ndk_translation. Whether the game itself runs translated is not known.
+- GameBuild.NOT_ARM turns the message into a plain one; build.log keeps the original.
