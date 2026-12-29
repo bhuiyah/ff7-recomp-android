@@ -160,6 +160,7 @@ final class SteamLink {
         volatile CompletableFuture<Boolean> connected = new CompletableFuture<>();
         volatile CompletableFuture<LoggedOnCallback> loggedOn = new CompletableFuture<>();
         volatile boolean running = true;
+        volatile long lastDown;                          // when a connection was last reported closed
         boolean playingSent;
         int app;                                         // the FF7 this account owns
         int cell;                                        // Steam's content region for this connection
@@ -167,6 +168,7 @@ final class SteamLink {
         Session() {
             mgr.subscribe(ConnectedCallback.class, cb -> connected.complete(true));
             mgr.subscribe(DisconnectedCallback.class, cb -> {
+                lastDown = System.nanoTime();
                 String why = SteamLog.lastError();
                 IOException e = new IOException(why == null ? "disconnected from Steam"
                         : "disconnected from Steam (" + why + ")");
@@ -186,18 +188,28 @@ final class SteamLink {
             SteamLog.line("connected to " + endpoint());
         }
 
+        /** Closes the connection and waits until nothing more is heard of it for a second. JavaSteam
+         *  can report one lost connection twice, seconds apart, and does not say which connection it
+         *  means: a late report ended the next attempt, connecting again cancelled that one, whose
+         *  report ended the one after, and all TRIES were gone in 20 ms. */
+        private void settle() throws InterruptedException {
+            client.disconnect();
+            long t0 = System.nanoTime(), quiet = TimeUnit.SECONDS.toNanos(1), most = TimeUnit.SECONDS.toNanos(5);
+            while (true) {
+                long now = System.nanoTime();
+                boolean heard = lastDown != 0 && lastDown - t0 > 0;
+                if (now - (heard ? lastDown : t0) >= quiet || now - t0 >= most) return;
+                Thread.sleep(50);
+            }
+        }
+
         /** The same client on a new connection, trying up to TRIES Steam servers: what is under way
          *  with it (a sign-in the player has not approved yet) can go on. */
         void reconnect() throws Exception {
             SteamLog.line("reconnecting");
             long t0 = System.currentTimeMillis();
             for (int attempt = 1; ; attempt++) {
-                // The lost connection's callback must not end the new one.
-                try { loggedOn.get(2, TimeUnit.SECONDS); }
-                catch (java.util.concurrent.TimeoutException e) {
-                    client.disconnect();
-                    try { loggedOn.get(5, TimeUnit.SECONDS); } catch (Exception ignored) {}
-                } catch (java.util.concurrent.ExecutionException ignored) {}
+                settle();                                // the lost connection's report must not end the new one
                 connected = new CompletableFuture<>();
                 loggedOn = new CompletableFuture<>();
                 SteamLog.clearError();
