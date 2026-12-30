@@ -1749,7 +1749,7 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Automatic on-screen controls: the Thor's pad counts as a controller, a tap shows them. Not seen: the hotkey for Auto escape in the real game; the reporter's own Spanish mod.
 
 ## 2.0.81: enemy HP over the game on one screen; mods' own code in the exe's header page (FF8Recomp 0.4.37 parity)
-- Settings > Display > "Enemy HP over the game" (hp_over_game, off): BattleHud draws the enemies' part, with the HP itself, when the touch battle menu isn't showing.
+- Settings > Picture > "Enemy HP over the game" (hp_over_game, off): BattleHud draws the enemies' part, with the HP itself, when the touch battle menu isn't showing.
   With the on-screen controls visible it is one column right of L1 and Select; FF8's version has it under them.
 - pe_loader.c maps the image from 0x400000 with the exe's headers, so the header page was there all along; ff7_hext.cpp only took it for unmapped and skipped
   the writes (#134). They land now, and code there runs in the interpreter.
