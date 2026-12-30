@@ -888,16 +888,69 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         return d != null && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
 
-    private static boolean gamepadConnected() {
-        for (int id : InputDevice.getDeviceIds()) if (isGamepad(InputDevice.getDevice(id))) return true;
+    /**
+     * A controller the game can be played with (#170). Android calls anything with one gamepad key a
+     * gamepad, and some phones have such a device built in (a sensor, side keys): it also needs a
+     * way to steer, a stick, a hat or a D-pad.
+     */
+    private static boolean isController(InputDevice d) {
+        if (!isGamepad(d)) return false;
+        boolean button = false, steer = false;
+        for (boolean b : d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X,
+                KeyEvent.KEYCODE_BUTTON_Y, KeyEvent.KEYCODE_BUTTON_1, KeyEvent.KEYCODE_BUTTON_2)) button |= b;
+        for (int axis : new int[] { MotionEvent.AXIS_X, MotionEvent.AXIS_HAT_X })
+            steer |= d.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) != null;
+        boolean[] dpad = d.hasKeys(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP);
+        return button && (steer || (dpad[0] && dpad[1]));
+    }
+
+    private static boolean controllerConnected() {
+        for (int id : InputDevice.getDeviceIds()) if (isController(InputDevice.getDevice(id))) return true;
         return false;
     }
 
-    /** Shows or hides the on-screen pad: always, never, or (auto) on one screen with no controller. */
+    /** The game controllers Android sees, in display.txt (Report a problem): why Automatic hides the pad (#170). */
+    private void logControllers() {
+        StringBuilder s = new StringBuilder("input:");
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice d = InputDevice.getDevice(id);
+            if (!isGamepad(d)) continue;
+            s.append(" [").append(d.getName()).append(" sources 0x").append(Integer.toHexString(d.getSources()))
+             .append(isController(d) ? " controller]" : " not a controller]");
+        }
+        displayLog(s.append("; on-screen controls ").append(touchMode == 0 ? "automatic" : touchMode == 1 ? "always" : "off")
+                .append(touch != null && touch.getVisibility() == android.view.View.VISIBLE ? ", shown" : ", hidden").toString());
+    }
+
+    // Automatic (#170): a touch on the game brings the on-screen pad up while no controller has been used
+    private boolean touchAsked, controllerUsed;
+
+    /** A controller or keyboard is in use: the on-screen pad (auto) steps aside. */
+    private void controllerInUse() {
+        controllerUsed = true;
+        touchAsked = false;
+        if (touchMode == 0 && touch != null && touch.getVisibility() == android.view.View.VISIBLE) setTouchVisible(false);
+    }
+
+    /** Only touches nothing else took: the game's picture and the bars beside it. */
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN && touchMode == 0 && touch != null && !controllerUsed
+                && touch.getVisibility() != android.view.View.VISIBLE && !isInPictureInPictureMode()) {
+            touchAsked = true;
+            updateTouch();
+            displayLog("on-screen controls shown by a touch");
+            return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    /** Shows or hides the on-screen pad: always, never, or (auto) on one screen with no controller, or once asked for. */
     private void updateTouch() {
         updatePanelButton();
         if (touch == null) return;
-        boolean show = touchMode == 1 || (touchMode == 0 && companion == null && companionHost == null && !gamepadConnected());
+        boolean show = touchMode == 1 || (touchMode == 0
+                && (touchAsked || (companion == null && companionHost == null && !controllerConnected())));
         show &= !isInPictureInPictureMode();   // #106: not over the small window
         setTouchVisible(show);
         if (!show && (touchButtons != 0 || touchLt != 0 || touchRt != 0 || touchRx != 0 || touchRy != 0)) {
@@ -908,8 +961,11 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
 
     private final android.hardware.input.InputManager.InputDeviceListener deviceListener =
             new android.hardware.input.InputManager.InputDeviceListener() {
-        @Override public void onInputDeviceAdded(int id) { updateTouch(); }
-        @Override public void onInputDeviceRemoved(int id) { updateTouch(); }
+        @Override public void onInputDeviceAdded(int id) {
+            if (isController(InputDevice.getDevice(id))) touchAsked = false;
+            updateTouch();
+        }
+        @Override public void onInputDeviceRemoved(int id) { controllerUsed = false; updateTouch(); }
         @Override public void onInputDeviceChanged(int id) { updateTouch(); }
     };
 
@@ -932,9 +988,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         }
         int bit = xinputBit(code);
         if (bit == 0) return super.dispatchKeyEvent(e);   // volume etc. stay with the system
-        // a controller is in use: the on-screen pad (auto) steps aside
-        if (touchMode == 0 && touch != null && touch.getVisibility() == android.view.View.VISIBLE
-                && (isGamepad(e.getDevice()) || isPhysicalKeyboard(e.getDevice()))) setTouchVisible(false);
+        if (!controllerUsed || touchAsked || (touch != null && touch.getVisibility() == android.view.View.VISIBLE)) {
+            if (isController(e.getDevice()) || isPhysicalKeyboard(e.getDevice())) controllerInUse();
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN) padButtons |= bit;
         else if (e.getAction() == KeyEvent.ACTION_UP) padButtons &= ~bit;
         sendPad();
@@ -959,6 +1015,8 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
         hatButtons = (hy < -0.5f ? 0x0001 : 0) | (hy > 0.5f ? 0x0002 : 0)
                    | (hx < -0.5f ? 0x0004 : 0) | (hx > 0.5f ? 0x0008 : 0);
+        if (!controllerUsed && (hatButtons != 0 || Math.max(Math.abs(padLx), Math.abs(padLy)) > 16384)
+                && isController(e.getDevice())) controllerInUse();
         sendPad();
         return true;
     }
@@ -1062,6 +1120,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         // below the game (a dual-screen handheld's top screen) keeps the second screen's panels
         if (!portrait && !(split && arrangedTall)) showCompanion();
         updateTouch();
+        logControllers();
         ((android.hardware.input.InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(deviceListener, null);
         android.content.IntentFilter padFilter = new android.content.IntentFilter("com.ff7recomp.test.PAD");
         if (android.os.Build.VERSION.SDK_INT >= 33)
