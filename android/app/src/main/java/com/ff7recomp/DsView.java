@@ -1029,7 +1029,7 @@ final class DsView {
         String[] l = { "Items", "Key Items", "Materia", "World map", "Missables", "Records", battle ? "Cancel" : "Menu" };
         int[] lp = { ITEMS, KEYS, MATERIA, WORLD, MISSABLE, RECORDS, -1 };
         int speed = s.optInt("speed", 1), slow = s.optInt("slow");
-        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle", "Auto escape" };
+        String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle", "Escape" };
         int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS, CompanionView.CMD_AUTO, CompanionView.CMD_ESCAPE };
         boolean[] on = { false, false, false, speed > 1, slow > 0, s.optInt("noenc") == 1, s.optInt("bplus") == 1, s.optInt("auto") == 1, s.optInt("esc") == 1 };
         final int rh = 32;

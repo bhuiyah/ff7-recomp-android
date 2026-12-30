@@ -1711,11 +1711,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   in its place, still got the built-in translation of what the English exe has there: "¿Realmente deseas eliminarlo?" (0x920B18 / 0x922920)
   drawn as the Item menu's first tab, beside the mod's own "Ordenar" and "Objetos clave".
 - ff7_hext.cpp marks the data bytes the mods' hext files change; ff7_hext_changed_text(va, end) keeps FFNx from translating such a text.
-  An interface mod that changes an English menu text therefore shows it in English in those languages.
+  Only where the mods' texts are not English (below): Enhanced Stock UI's own English words don't replace the chosen language's.
 - The same mod's dialogue and Oxanium "PG" label: Spanish opens field/sflevel.lgp and menu/menu_sp.lgp and uses the Spanish label rectangles, so the
   mod's files (made for the English names and layout) were never opened, or cut in the wrong place. The reporter: all of it is right with Language = English.
-  So when the hext files changed at least a third of the texts FFNx would translate, the language becomes English for that run (cfg.cpp,
-  multilanguage::mod_translates; ff7.log: "[language] ..."). The third is a guess at what separates a translation from an interface mod: not measured on either.
+  So when the hext files are a translation and changed at least a third of the texts FFNx would translate, the language becomes English for that run
+  (cfg.cpp, multilanguage::mod_translates; ff7.log: "[language] ...").
+- A translation: accented letters (0x60-0x7F) in at least 3 and 5% of the changed texts. FFNx's own tables have them in 13% (Spanish) to 24% (French), Enhanced
+  Stock UI in none. Before that rule a third was enough, and on the Thor a Remastered mod set (232 of 493 changed) turned Spanish into English, dialogue too.
 
 ## 2.0.80: Game Twin as the book's guide app (#168)
 - Pixel Guide 2.0's free edition holds one game at a time. GuideApp.java lists the apps the book can open: Game Twin (com.twinlore.app, GPL-3, Android 13+)
@@ -1738,3 +1740,10 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 ## 2.0.80: Install pressed again with Android's window still open
 - FF9Recomp found it in 2.0.78's updater: the second try brought back the window of the abandoned session, whose buttons did nothing for the new
   one. The confirmation now starts with CLEAR_TASK. Tested by the FF9 session on its emulator (same code), not here.
+
+## 2.0.80 on the Thor (2026-12-30)
+- Auto escape: a Tonberry, on from the start and switched on in mid-battle, with Auto battle on too; the Guard Scorpion: no running, no message, Auto battle attacks.
+- Full EXP for everyone: 999 EXP battle, savemap before and after: bench +999 on, +499 off, +1998 with EXP x2 (one levelled up); members away because of the story +0.
+- The guide: Automatic opened Game Twin with both installed, Pixel Guide when chosen; the back arrow returns; the game keeps its focus and its audio players.
+- Spanish: a Remastered mod set stays Spanish, a full translation mod switches to the English files, three changed texts show as the mod wrote them.
+- Automatic on-screen controls: the Thor's pad counts as a controller, a tap shows them. Not seen: the hotkey for Auto escape in the real game; the reporter's own Spanish mod.

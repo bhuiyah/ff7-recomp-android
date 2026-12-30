@@ -2229,6 +2229,7 @@ EDITS = [
      '#ifdef FFNX_ANDROID\n'
      '#include "ffnx_guest.h"\n'
      'extern "C" int ff7_hext_changed_text(uint32_t va, uint8_t end);   // FF7Recomp: src/host/ff7_hext.cpp (#167)\n'
+     'static bool ml_mods_translate = false;   // the menu texts the mods changed are not English (count_changed)\n'
      '// FF7Recomp: a guest-memory copy of one of FFNx\'s constant tables (made once), for values\n'
      '// the game reads; guest memory (the tables FFNx fills) is its own address.\n'
      'static uint32_t ml_guest(const void *p, size_t n)\n{\n'
@@ -2284,17 +2285,20 @@ EDITS = [
      '\tif (entry == translations.end())\n'
      '\t\treturn text;\n'
      '#ifdef FFNX_ANDROID\n'
-     "\tif (ff7_hext_changed_text(entry->first, 0xFF)) return text;   // FF7Recomp (#167): a mod's own text\n"
+     "\tif (ml_mods_translate && ff7_hext_changed_text(entry->first, 0xFF)) return text;   // FF7Recomp (#167): a mod's own text\n"
      '#endif\n'),
     ('ff7/multilanguage.cpp',
      '\tif (entry != ascii_translations.end())\n'
      '\t{\n',
      '#ifdef FFNX_ANDROID\n'
-     '\tif (entry != ascii_translations.end() && !ff7_hext_changed_text(entry->first, 0))   // FF7Recomp (#167)\n'
+     '\tif (entry != ascii_translations.end() && !(ml_mods_translate && ff7_hext_changed_text(entry->first, 0)))   // FF7Recomp (#167)\n'
      '#else\n'
      '\tif (entry != ascii_translations.end())\n'
      '#endif\n'
      '\t{\n'),
+    # An interface mod in English changes these texts too (Enhanced Stock UI and its options: 232 of
+    # 493): there the built-in translation stays. What tells them apart is accented letters: in 0 of
+    # its texts, in 13% (Spanish) to 24% (French) of FFNx's own translations.
     # A translation mod for the English game (its hext files changed a third or more of the texts
     # FFNx would translate) also brings dialogue, menu pictures and label rectangles made for the
     # English files. In French, German or Spanish the game opens others (field/sflevel.lgp,
@@ -2310,10 +2314,18 @@ EDITS = [
      '#ifdef FFNX_ANDROID\n'
      'template<size_t Count>\n'
      'static bool mostly_changed(const data::Text (&text)[Count])\n{\n'
-     '\tsize_t changed = 0;\n'
-     '\tfor (const auto &entry : text) changed += ff7_hext_changed_text(entry.address, 0xFF) != 0;\n'
-     '\tif (changed) fprintf(stderr, "[language] the mods changed %zu of %zu menu texts\\n", changed, Count);\n'
-     '\treturn changed * 3 >= Count;\n'
+     '\tsize_t changed = 0, accents = 0;\n'
+     '\tfor (const auto &entry : text)\n\t{\n'
+     '\t\tif (!ff7_hext_changed_text(entry.address, 0xFF)) continue;\n'
+     '\t\tchanged++;\n'
+     '\t\tconst uint8_t *c = (const uint8_t *)(uintptr_t)entry.address;\n'
+     '\t\tfor (int i = 0; i < 128 && c[i] != 0xFF; i++)\n'
+     '\t\t\tif (c[i] >= 0x60 && c[i] <= 0x7F) { accents++; break; }   // the font\'s accented letters\n'
+     '\t}\n'
+     '\tml_mods_translate = accents >= 3 && accents * 20 >= changed;\n'
+     '\tif (changed) fprintf(stderr, "[language] the mods changed %zu of %zu menu texts, %zu with accents: %s\\n", changed, Count, accents,\n'
+     '\t\tml_mods_translate ? "a translation" : "English, the chosen language stays");\n'
+     '\treturn ml_mods_translate && changed * 3 >= Count;\n'
      '}\n\n'
      'bool mod_translates(long language)\n{\n'
      '\tswitch (language)\n\t{\n'
