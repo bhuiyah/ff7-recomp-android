@@ -2411,7 +2411,7 @@ public class LauncherActivity extends Activity {
         col.addView(heading("On-screen controls"));
         RadioGroup tc = new RadioGroup(this);
         String[][] touchModes = {
-            { "0", "Automatic", "Shown on devices with one screen when no controller is connected; hidden as soon as one is used" },
+            { "0", "Automatic", "Shown on devices with one screen when no controller is connected; hidden as soon as one is used. If they are missing, tap the game" },
             { "1", "Always", "Shown over the game, also with a controller" },
             { "2", "Off", "Never shown" },
         };
