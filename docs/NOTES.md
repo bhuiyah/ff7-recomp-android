@@ -1698,7 +1698,7 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   It logs "[movies] ... the save says disc N". How the save got disc 3 isn't known (only DSKCG in the disc-change screens writes it, or an editor).
 - Test save for a scene in blackbgb: field 103 and bank 3's var 0x83 bit 2 plays rcktfail at once. Thor: 2.0.72 crashes the same way, 2.0.74 plays on.
 
-## 2.0.79: auto escape (#166)
+## 2.0.80: auto escape (#166)
 - Companion command 8 flips ff7_booster_escape ("esc" in the snapshot; not kept between starts). While it is on, the pad the game reads has L1 + R1
   held in every battle that can be escaped. BOOST, Extras, the DS view's More and Hotkeys have it; not the deck, whose eight buttons fill the row.
 - The game's escape: 0x4326BF (each battle frame) looks at 0x9A85D4 & 0xC == 0xC; "Can't escape!" (text 0x36) when 0x9A88A6 & 8 (the formation)
@@ -1706,7 +1706,7 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   at 0 the battle ends with 0x9AB0C2 |= 4. battle_menu.cpp's escape_now() has the same conditions, so bosses are played as usual.
 - Auto battle waits while the party is running.
 
-## 2.0.79: a translation mod's menu texts with the game in French, German or Spanish (#167)
+## 2.0.80: a translation mod's menu texts with the game in French, German or Spanish (#167)
 - FFNx's multilanguage.cpp looks the menu texts up by address, after the mods' hext files have run. A mod that rewrote a text, or put another one
   in its place, still got the built-in translation of what the English exe has there: "¿Realmente deseas eliminarlo?" (0x920B18 / 0x922920)
   drawn as the Item menu's first tab, beside the mod's own "Ordenar" and "Objetos clave".
@@ -1717,20 +1717,24 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   So when the hext files changed at least a third of the texts FFNx would translate, the language becomes English for that run (cfg.cpp,
   multilanguage::mod_translates; ff7.log: "[language] ..."). The third is a guess at what separates a translation from an interface mod: not measured on either.
 
-## 2.0.79: Game Twin as the book's guide app (#168)
+## 2.0.80: Game Twin as the book's guide app (#168)
 - Pixel Guide 2.0's free edition holds one game at a time. GuideApp.java lists the apps the book can open: Game Twin (com.twinlore.app, GPL-3, Android 13+)
   and Pixel Guide. Setting guide_app: "" (the installed one; Game Twin with both or neither), gametwin, pixelguide.
 - GuideInstaller takes the latest release's APK from the app's own GitHub page and checks it against the SHA-256 GitHub lists.
 - Game Twin's site is game-twin.app (its README); game-twin.com, in the request, isn't named there: don't link it.
 
-## 2.0.79: a build on an Android that can't run ARM64 programs says so (#169)
+## 2.0.80: a build on an Android that can't run ARM64 programs says so (#169)
 - BlueStacks 5 on an x86 PC: "syntax error: unexpected ')'" from the first process. Apps are translated in-process there, but the
   kernel can't exec the APK's ARM64 programs (python, clang), so nice falls back to sh, which reads the ELF as a script.
 - Reproduced on ff7-emu (x86_64) as root: `echo 0 > /proc/sys/fs/binfmt_misc/arm64_exe` and arm64_dyn (1 turns them back on).
   With them on, Google's image runs the programs through ndk_translation. Whether the game itself runs translated is not known.
 - GameBuild.NOT_ARM turns the message into a plain one; build.log keeps the original.
 
-## 2.0.79: full EXP for the members not in the party (#171)
+## 2.0.80: full EXP for the members not in the party (#171)
 - The game pays half of a battle's EXP to everyone in the PHS who isn't in the party: 0x431817 calls 0x5C6E7B(bits of the members), which halves 0x99E2C0.
 - Settings > Game rules > "Full EXP for everyone" (bench_exp; boosters.txt benchexp=full) doubles the total for that call only (boosters.cpp bench_exp_hook).
   Works with EXP from battles x2/x5/x10. AP is not shared, as in the game.
+
+## 2.0.80: Install pressed again with Android's window still open
+- FF9Recomp found it in 2.0.78's updater: the second try brought back the window of the abandoned session, whose buttons did nothing for the new
+  one. The confirmation now starts with CLEAR_TASK. Tested by the FF9 session on its emulator (same code), not here.

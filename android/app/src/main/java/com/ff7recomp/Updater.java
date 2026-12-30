@@ -197,7 +197,8 @@ final class Updater {
             }
             if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm != null) ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                // CLEAR_TASK: a window left open belongs to the try before, and NEW_TASK alone would only bring that one back
+                if (confirm != null) ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
                 // Android says nothing when its window could not show, or was left without an answer:
                 // the player can go on, and press Install to be asked again (#170)
                 status = "Waiting for you to confirm the update. If Android shows no window, press Install.";
