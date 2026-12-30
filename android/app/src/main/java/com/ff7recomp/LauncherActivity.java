@@ -2067,6 +2067,14 @@ public class LauncherActivity extends Activity {
         fps.setChecked(prefs.getBoolean("show_fps", false));
         fps.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("show_fps", on).apply());
         col.addView(fps);
+        CheckBox hpBox = new CheckBox(this);              // FF8Recomp #40
+        hpBox.setText("Enemy HP over the game\nIn battle, each enemy's name, HP and an HP bar at the top of the game's screen. For playing on one screen; "
+                + "no Sense materia needed.");
+        hpBox.setTextColor(TEXT);
+        hpBox.setTextSize(16);
+        hpBox.setChecked(prefs.getBoolean("hp_over_game", false));
+        hpBox.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("hp_over_game", on).apply());
+        col.addView(hpBox);
         col.addView(text("Resolution", 16, TEXT));
         col.addView(text("What the game is drawn at before it is fitted to the screen. Above the screen's own "
                 + "resolution it is sharper (supersampling), but the GPU works harder: 4× draws about 3 times "
@@ -4045,6 +4053,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("panel_dim", prefs.getBoolean("panel_dim", true))   // #141
                     .putExtra("guide_button", prefs.getBoolean("guide_button", true))
                     .putExtra("guide_app", prefs.getString("guide_app", ""))   // #168
+                    .putExtra("hp_over_game", prefs.getBoolean("hp_over_game", false))
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))
                     .putExtra("ds_view", prefs.getBoolean("ds_view", true))

@@ -32,6 +32,10 @@ final class BattleHud extends View {
     private volatile GameFont font;
     private JSONObject state = new JSONObject();
     private boolean shown, modFontAsked;
+    /** Settings > Display > Enemy HP over the game (FF8Recomp #40): the enemies' part without the touch battle menu too, with their HP. */
+    private final boolean enemiesAlways;
+    private final java.util.function.BooleanSupplier touchShown;   // the on-screen controls' L1 and L2 are in that corner
+    private boolean enemiesOnly;                                   // drawn for that setting alone: the game's own windows have the party
 
     private static final int WHITE = 0xFFFFFFFF, GOLD = 0xFFFFD24A, LOW = 0xFFFF9A6A;
 
@@ -51,15 +55,19 @@ final class BattleHud extends View {
                     }, "hud-mod-font").start();
                 }
             } catch (Exception e) { state = new JSONObject(); }
-            boolean on = battle && CompanionView.battleMenuActive();
+            boolean menu = CompanionView.battleMenuActive();
+            boolean on = battle && (menu || enemiesAlways);
+            enemiesOnly = !menu;
             if (on || shown) invalidate();
             shown = on;
             handler.postDelayed(this, battle ? 66 : 400);
         }
     };
 
-    BattleHud(Context c) {
+    BattleHud(Context c, boolean enemiesAlways, java.util.function.BooleanSupplier touchShown) {
         super(c);
+        this.enemiesAlways = enemiesAlways;
+        this.touchShown = touchShown;
         setFocusable(false);
         setClickable(false);
         setWillNotDraw(false);
@@ -121,19 +129,28 @@ final class BattleHud extends View {
             if (e != null && e.optInt("hp") > 0) alive++;
         }
         float colW = 330 * s, gapX = 34 * s, rowH = 64 * s, x0 = 28 * s, y0 = 58 * s;   // below the FPS counter
+        final boolean beside = enemiesOnly && touchShown.getAsBoolean();     // one column, right of L1 and Select
+        if (beside) { x0 = 452 * s; y0 = 14 * s; }
         int k = 0;
         for (int i = 0; en != null && i < en.length(); i++) {
             JSONObject e = en.optJSONObject(i);
             if (e == null || e.optInt("hp") <= 0) continue;
-            int col = alive > 3 ? k % 2 : 0, row = alive > 3 ? k / 2 : k;
+            int col = alive > 3 && !beside ? k % 2 : 0, row = alive > 3 && !beside ? k / 2 : k;
             float x = x0 + col * (colW + gapX), y = y0 + row * rowH;
             boolean lit = tgt != null && (allFoes || hand == e.optInt("slot") + 3);
             String nm = labels.get(e.optInt("slot"));
-            label(c, (lit ? "▸ " : "") + nm, x, y + 30 * s, 32 * s, colW, lit ? GOLD : WHITE, Paint.Align.LEFT);
             double f = (double) e.optInt("hp") / Math.max(1, e.optInt("mhp"));
+            if (enemiesOnly) {                                               // the HP itself beside the name
+                String hp = String.valueOf(e.optInt("hp"));
+                float hw = Math.min(colW * 0.42f, measure(hp, 30 * s));
+                label(c, nm, x, y + 30 * s, 32 * s, colW - hw - 12 * s, WHITE, Paint.Align.LEFT);
+                label(c, hp, x + colW, y + 30 * s, 30 * s, colW * 0.42f, f <= 0.25 ? LOW : WHITE, Paint.Align.RIGHT);
+            } else label(c, (lit ? "▸ " : "") + nm, x, y + 30 * s, 32 * s, colW, lit ? GOLD : WHITE, Paint.Align.LEFT);
             bar(c, x, y + 42 * s, colW, 7 * s, f, hpColor(f), s);
             k++;
         }
+
+        if (enemiesOnly) return;
 
         // the party, bottom right: name and HP, an HP bar, a thin ATB line
         JSONArray party = state.optJSONArray("party");

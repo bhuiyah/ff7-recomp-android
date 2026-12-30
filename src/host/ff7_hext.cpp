@@ -69,7 +69,7 @@ int ff7_functions_covering(uint32_t va, uint32_t n, uint32_t *out, int max) {
 namespace {
 
 constexpr uint32_t IMAGE_LO = 0x00401000u, IMAGE_HI = 0x00F6F000u;   // ff7_en sections
-constexpr uint32_t HEADER_LO = 0x00400000u;                            // its PE header page, unmapped
+constexpr uint32_t HEADER_LO = 0x00400000u;                            // its PE header page (pe_loader.c maps it with the image)
 constexpr uint32_t TEXT_LO = 0x00401000u, TEXT_HI = 0x007B6000u;
 constexpr uint32_t STATIC_LO = 0x6B000000u, STATIC_HI = 0x6B010000u;   // FFNx's guest static block
 
@@ -79,7 +79,7 @@ bool readable(uint32_t va, uint32_t n) {
     guest_alloc_arena(&lo, &hi);   // the heap and VirtualAlloc ranges (ff7_boot.c may move them)
     uint32_t vlo, vhi;
     ff7_virtual_range(&vlo, &vhi);
-    return (va >= IMAGE_LO && e <= IMAGE_HI) || (va >= lo && e <= hi) || (va >= vlo && e <= vhi) ||
+    return (va >= HEADER_LO && e <= IMAGE_HI) || (va >= lo && e <= hi) || (va >= vlo && e <= vhi) ||
            (va >= STATIC_LO && e <= STATIC_HI);
 }
 
@@ -192,11 +192,11 @@ void apply_one(const std::string &mod, const std::string &file, const std::strin
     } done{ mod, file, before, c };
     ff7mods::HextResult r = ff7mods::hext_run(text, honour_delay, read32,
         [&](uint32_t va, const uint8_t *b, uint32_t n) {
-            // The exe's PE header (DOS stub, section table) is not mapped here. On Windows a write
-            // there lands but changes nothing: the loader has already read it. Mods do write it,
-            // e.g. section flags after "+400000" (Caledor's Italian ReTranslation, GitHub #134):
-            // skip those bytes and go on with the file instead of stopping at them.
-            if (va >= HEADER_LO && (uint64_t)va + n <= IMAGE_LO) { c.header_writes++; return; }
+            // The exe's PE header page. Some mods write section flags there (Caledor's Italian
+            // ReTranslation, GitHub #134: no effect, the loader has read them), others put code of
+            // their own in its unused end (PSX Triad HD Restoration, FF8Recomp #41). The bytes land,
+            // as on Windows, and such code runs in the interpreter; counted for the log.
+            if (va >= HEADER_LO && (uint64_t)va + n <= IMAGE_LO) c.header_writes++;
             if (!readable(va, n)) throw std::runtime_error("write outside game memory");
             bool code = va < TEXT_HI && va + n > TEXT_LO;
             std::vector<uint8_t> before((const uint8_t *)(uintptr_t)va, (const uint8_t *)(uintptr_t)va + n);
@@ -233,7 +233,7 @@ void apply_one(const std::string &mod, const std::string &file, const std::strin
     }
     c.files++;
     if (c.header_writes > before.header_writes)
-        std::fprintf(stderr, "[hext] %s %s: %d write(s) to the exe header skipped (no effect once the game runs)\n",
+        std::fprintf(stderr, "[hext] %s %s: %d write(s) to the exe header page (a mod's own code or data there)\n",
                      mod.c_str(), file.c_str(), c.header_writes - before.header_writes);
     if (!r.error.empty()) {
         c.errors++;
