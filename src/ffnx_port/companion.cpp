@@ -400,6 +400,10 @@ extern "C" int ff7_booster_auto;
 extern "C" int ff7_booster_escape;
 extern "C" int ff7_party_swap_on;                               // party_swap.cpp
 extern "C" void ff7_party_swap_request();
+extern "C" void ff7_party_swap_cancel();
+extern "C" void ff7_party_swap_choose(int id);
+extern "C" int ff7_party_swap_picking();
+std::string ff7_party_swap_json();
 
 // The 2x button: 2x on, or back to normal speed. FFNx's own toggle switches the speed hack on
 // at its current speed, which is 1x unless the launcher's 2x option set a minimum.
@@ -528,6 +532,7 @@ std::string build_snapshot() {
     }
     j += "],";
     j += ff7_bm_json();                  // the touch battle menu (battle_menu.cpp)
+    j += ff7_party_swap_json();          // who takes the member's place? (party_swap.cpp)
     j += "\"layout\":";
     j += ffnx_companion_layout_json();
     j += "}";
@@ -537,7 +542,7 @@ std::string build_snapshot() {
 
 // Commands: 1 speed 1x/2x/3x, 2 save state (current slot), 3 load it, 4 random battles on/off,
 // 5 battle enhancement on/off, 6 slow motion off/0.5x/0.25x, 7 auto battle on/off, 8 auto escape on/off (boosters.cpp),
-// 9 the member choosing goes to the bench, the next one comes in (party_swap.cpp).
+// 9 who takes the choosing member's place? 10 never mind, 20 + id that one (party_swap.cpp).
 extern "C" void ff7_companion_frame() {
     ff7_companion_battle_tick();
     ff7_bm_tick();
@@ -549,12 +554,13 @@ extern "C" void ff7_companion_frame() {
     case 9: ff7_party_swap_request(); break;
     case 2: ff7_savestate_request(0, "current"); break;
     case 3: ff7_savestate_request(1, "current"); break;
-    default: break;
+    case 10: ff7_party_swap_cancel(); break;
+    default: if (cmd >= 20 && cmd < 29) ff7_party_swap_choose(cmd - 20); break;
     }
     // a fresh snapshot ten times a second is plenty for the panels
     static auto last = std::chrono::steady_clock::time_point{};
     const auto now = std::chrono::steady_clock::now();
-    if (now - last < std::chrono::milliseconds(100)) return;
+    if (now - last < std::chrono::milliseconds(ff7_party_swap_picking() ? 30 : 100)) return;
     last = now;
     std::string snap = build_snapshot();
     std::lock_guard<std::mutex> lk(g_snap_lock);

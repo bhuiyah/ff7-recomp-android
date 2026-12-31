@@ -58,6 +58,9 @@ unsigned ff7_mods_count(void);
  * mod first, so the highest-priority mod's bytes win): cb(mod, file, text, len, ctx). */
 typedef void (*ff7_mods_hext_cb)(const char *mod, const char *file, const char *text, unsigned len, void *ctx);
 void ff7_mods_hext(ff7_mods_hext_cb cb, void *ctx);
+/* The hext files of a translation whose menu layout gave way to another mod's (GitHub #172): only
+ * the menus' words are to be taken from them. Call before ff7_mods_hext. */
+void ff7_mods_hext_words(ff7_mods_hext_cb cb, void *ctx);
 
 /* The game's files come from data/lang-<language>/ from now on ("en"): FFNx changed the language
  * because a mod is itself a translation of the English game (GitHub #167). */

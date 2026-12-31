@@ -254,30 +254,6 @@ final class ConflictChecker {
         }
     }
 
-    private static final String ESUI = "2b49d831-6556-41df-9ddb-d1a6e937f548";
-    private static final String CALEDOR = "72afef73-f6b8-43a4-9713-38efabb4de09";
-
-    /**
-     * Enhanced Stock UI with Caledor's Italian ReTranslation, whose stockUI option brings a menu
-     * patch of its own (GitHub #172). Both keep code at 0x913A90 and change the same call: the
-     * Italian patch puts `call 0x913A96` at 0x7152ED, then ESUI's 05-Item.txt writes 0x12 into its
-     * address (0x7152EE), and the inventory calls into the middle of another routine and crashes.
-     */
-    static void menuPatches(Report r, ModLibrary lib) {
-        ModLibrary.Mod ui = null, it = null;
-        for (ModLibrary.Mod m : lib.mods) {
-            if (!m.enabled || m.error != null) continue;
-            if (ESUI.equalsIgnoreCase(m.id)) ui = m;
-            if (CALEDOR.equalsIgnoreCase(m.id) && m.optionsMatch("stockUI=1")) it = m;
-        }
-        if (ui == null || it == null) return;
-        r.lines.add(0, new Warning(ui.title() + " and " + it.title() + " both rewrite the game's menus, and the game crashes"
-                + " when you open the inventory. Turn " + ui.title() + " off: " + it.title() + " has menus of its own.", true));
-        r.note(ui.file, "Crashes the inventory together with " + it.title() + ": turn one of them off");
-        r.note(it.file, "Crashes the inventory together with " + ui.title() + ": turn one of them off");
-        r.problems++;
-    }
-
     static Report report(JSONObject j, ModCatalog catalog) {
         Report r = new Report();
         if (j == null) return r;

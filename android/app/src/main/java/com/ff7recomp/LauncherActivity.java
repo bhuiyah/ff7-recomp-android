@@ -970,7 +970,6 @@ public class LauncherActivity extends Activity {
             ConflictChecker.Report r = ConflictChecker.report(j, catalog);
             ConflictChecker.optionNeeds(r, library, catalog);
             ConflictChecker.interfaceOrder(r, library);
-            ConflictChecker.menuPatches(r, library);
             runOnUiThread(() -> {
                 int before = conflictReport == null ? -1 : conflictReport.overlaps + conflictReport.problems;
                 conflictReport = r;
@@ -2047,7 +2046,7 @@ public class LauncherActivity extends Activity {
         benchAp.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("bench_ap", on).apply());
         col.addView(benchAp);
         CheckBox swap = new CheckBox(this);
-        swap.setText("Swap members in battle\nOn a member's turn, Swap member (Controls > Shortcuts, BOOST, or the second screen) brings in the next one from the PHS.");
+        swap.setText("Swap members in battle\nOn a member's turn, Swap member (Controls > Shortcuts, BOOST, or the second screen) shows who is in the PHS, and you pick who takes their place.");
         swap.setTextColor(TEXT);
         swap.setTextSize(16);
         swap.setChecked(prefs.getBoolean("party_swap", false));

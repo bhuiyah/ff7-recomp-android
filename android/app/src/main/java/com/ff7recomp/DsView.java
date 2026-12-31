@@ -37,7 +37,7 @@ final class DsView {
             FAINT = 0x1A3866, FAINT_EDGE = 0x46628C;          // a floor on another level
 
     private static final int HOME = 0, MATERIA = 1, ITEMS = 2, KEYS = 3, MISSABLE = 4, RECORDS = 5, WORLD = 6, MORE = 7;
-    private static final int K_PAGE = 200, K_MEMBER = 201, K_SLOT = 202, K_GUIDE = 203, K_CMD = 204, K_MENU = 205, K_WORLD = 206, K_ENEMY = 207, K_LEAVE = 208;
+    private static final int K_PAGE = 200, K_MEMBER = 201, K_SLOT = 202, K_GUIDE = 203, K_CMD = 204, K_MENU = 205, K_WORLD = 206, K_ENEMY = 207, K_LEAVE = 208, K_PICK = 209;
 
     private final CompanionView v;
     private volatile DsArt art;
@@ -258,8 +258,9 @@ final class DsView {
         hits.clear();
         unclip();
         listY1 = 0;
-        battleShown = false;
-        switch (page) {
+        if (!s.has("pick")) battleShown = false;                // while it asks, the game's windows stay as they were
+        JSONObject pick = s.optJSONObject("pick");
+        if (pick != null) { page = HOME; pick(pick); } else switch (page) {
         case MATERIA: materia(); break;
         case ITEMS: list("Items", s.optJSONArray("inv"), true); break;
         case KEYS: list("Key Items", s.optJSONArray("keys"), false); break;
@@ -288,6 +289,36 @@ final class DsView {
         if (big == null) big = Bitmap.createBitmap(W * 3, H * 3, Bitmap.Config.ARGB_8888);
         new Canvas(big).drawBitmap(bm, null, new Rect(0, 0, W * 3, H * 3), sharp);
         c.drawBitmap(big, null, dst, smooth);
+    }
+
+    /** Who takes the member's place? (Swap members in battle, #177; SwapPicker has it for the other views.) */
+    private void pick(JSONObject q) {
+        window(0, 0, 340, 36, false);
+        fit(12, 11, "Swap " + q.optString("who") + " for...", 318, WHITE);
+        button(338, 0, W - 338, 36, "Back", K_PICK, SwapPicker.CANCEL);
+        JSONArray a = q.optJSONArray("list");
+        for (int i = 0; i < 6; i++) {
+            int x = i % 2 * 207, y = 36 + i / 2 * 108, w = 207, h = 108;
+            JSONObject m = a == null ? null : a.optJSONObject(i);
+            window(x, y, w, h, m == null);
+            if (m == null) continue;
+            boolean ok = m.optInt("ok") == 1, on = i == q.optInt("sel");
+            if (on) {
+                box(x + 4, y + 4, w - 8, h - 8, GOLD);
+                box(x + 6, y + 6, w - 12, h - 12, LIT);
+            }
+            int id = m.optInt("id"), tx = x + 97, rx = x + w - 11, c = ok ? WHITE : GREY, hp = m.optInt("hp"), mp = m.optInt("mp");
+            DsArt.Sprite f = id >= 0 && id < art.face.length ? art.face[id] : null;
+            if (f != null) put(f, x + 7 + (84 - f.w) / 2, y + 6 + (96 - f.h) / 2, ok ? 1 : 0.4f);
+            fit(tx, y + 12, m.optString("name"), rx - tx, c);
+            text(tx, y + 35, "LV", ok ? TEAL : GREY);
+            right(rx, y + 35, String.valueOf(m.optInt("lv")), c);
+            text(tx, y + 58, "HP", ok ? TEAL : GREY);
+            right(rx, y + 58, String.valueOf(hp), ok ? hp((double) hp / Math.max(1, m.optInt("mhp"))) : GREY);
+            text(tx, y + 81, "MP", ok ? TEAL : GREY);
+            right(rx, y + 81, String.valueOf(mp), c);
+            if (ok) hit(x, y, w, h, K_PICK, SwapPicker.CHOOSE + id, 0);
+        }
     }
 
     private void home(boolean battle) {
@@ -1398,6 +1429,7 @@ final class DsView {
         case K_CMD: v.command(h.a); if (h.b == 1) page = HOME; break;
         case K_MENU: page = HOME; v.menuTap(); break;
         case K_WORLD: v.worldToggle(); break;
+        case K_PICK: CompanionView.nativeCommand(h.a); break;
         case K_LEAVE: page = HOME; v.leaveTap(); break;
         case K_ENEMY: enemy = enemy == h.a ? -1 : h.a; break;
         default: enemy = -1; CompanionView.nativeBattleMenu(h.kind, h.a, h.b); break;

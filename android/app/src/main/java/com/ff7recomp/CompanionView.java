@@ -248,6 +248,7 @@ public class CompanionView extends View {
     private boolean battleNow;
     private String flash;            // a short note after a button ("Saving...")
     private long flashUntil;
+    private int swapNo = -1;
 
     // Cutscenes (a movie, or a field scene that has taken the player's control; companion.cpp
     // "cine") dim the screen with a slow ease, like a theatre's lights. A state has to hold a
@@ -288,6 +289,11 @@ public class CompanionView extends View {
         @Override public void run() {
             try { state = new JSONObject(nativeState()); } catch (JSONException e) { state = new JSONObject(); }
             WorldPlaces.visit(state, prefs);
+            int no = state.optInt("swapno");             // the member can't leave: why (party_swap.cpp)
+            if (no != swapNo && !state.has("pick")) {
+                if (no > swapNo && swapNo >= 0) { flash = state.optString("swapwhy"); flashUntil = System.currentTimeMillis() + 2500; }
+                swapNo = no;
+            }
             if (gameArt && !artAsked && state.optInt("ready") == 1) loadGameArt();
             if (!modFontAsked && state.optInt("ready") == 1) {
                 // a language mod's font, once the game (and so its mods) runs (#129)
@@ -342,7 +348,15 @@ public class CompanionView extends View {
         }, "world-map").start();
     }
 
-    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); handler.post(poll); }
+    private SwapPicker picker;
+    private static java.lang.ref.WeakReference<CompanionView> shownNow = new java.lang.ref.WeakReference<>(null);
+    /** Whether the panels are in sight, on whichever screen: then they ask what would else be asked over the game. */
+    static boolean onScreen() {
+        CompanionView v = shownNow.get();
+        return v != null && v.isAttachedToWindow() && v.isShown() && v.getWindowVisibility() == VISIBLE && v.getWidth() > 0;
+    }
+
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); shownNow = new java.lang.ref.WeakReference<>(this); handler.post(poll); }
     @Override protected void onDetachedFromWindow() {
         handler.removeCallbacks(poll);
         if (dimAnim != null) dimAnim.cancel();
@@ -444,6 +458,12 @@ public class CompanionView extends View {
     @Override
     protected void onDraw(Canvas c) {
         drawPanels(c);
+        JSONObject pick = state.optJSONObject("pick");         // who takes the member's place? (#177)
+        if (pick != null && !dsNow) {
+            if (picker == null) picker = new SwapPicker(getContext());
+            picker.draw(c, getWidth(), getHeight(), pick, this::face);
+        }
+        if (pick != null) postInvalidateDelayed(33);
         if (bmShown) {
             if (battleMenuHideTop && !topOnly && isShown()) nativeBattleMenuShown();
             postInvalidateDelayed(33);    // the hand's bob, the Limit flash (30 fps is plenty)
@@ -2560,6 +2580,7 @@ public class CompanionView extends View {
             return true;
         }
         if (dsNow) return ds.touch(e);
+        if (picker != null && state.optJSONObject("pick") != null) return picker.touch(this, e);
         if (battleMenuTouch(e)) return true;
         switch (e.getActionMasked()) {
         case MotionEvent.ACTION_DOWN:

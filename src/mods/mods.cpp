@@ -201,6 +201,7 @@ struct Mod {
     // Where its hext/ files are looked for, in 7th Heaven's order (RuntimeMod.GetOverrides):
     // active Conditionals, active ModFolders, then the mod root (always, unlike files).
     std::vector<std::string> hext_folders;
+    std::string words_folder;             // left out but for the words in its hext (ff7_mods_hext_words)
 };
 
 struct Override {
@@ -550,6 +551,18 @@ bool read_hext(const Mod &m, const HextFile &h, std::string &text) {
 }  // namespace ff7mods
 
 using namespace ff7mods;
+
+extern "C" void ff7_mods_hext_words(ff7_mods_hext_cb cb, void *ctx) {
+    std::lock_guard<std::mutex> lk(g.lock);
+    for (size_t i = g.mods.size(); i-- > 0;) {
+        const Mod &m = *g.mods[i];
+        if (m.words_folder.empty()) continue;
+        for (const HextFile &h : hext_files(m, m.words_folder, hext_all(m))) {
+            std::string text;
+            if (read_hext(m, h, text)) cb(m.name.c_str(), (m.words_folder + "/hext/" + h.key).c_str(), text.data(), (unsigned)text.size(), ctx);
+        }
+    }
+}
 
 // AppWrapper Wrap.cs: mods lowest priority first; each mod's hext file names from its root,
 // active Conditionals and active ModFolders; each name applied from every one of those
@@ -1303,6 +1316,12 @@ extern "C" int ff7_mods_load(const char *profile_path, const char *cache_dir) {
             std::fprintf(stderr, "[mods] %zu folder(s) of unpacked mods listed in %lld ms\n", g_dirs.size() - before, since_ms(t_ahead));
     }
 
+    // Two whole menu layouts can't be mixed: Caledor's Italian ReTranslation has one (StockMenu:
+    // pictures, letter widths, code), Enhanced Stock UI another, and with both the inventory
+    // crashed (GitHub #172). ESUI's is used; of the Italian one only the words are (ff7_hext.cpp).
+    static const char *const k_esui = "2b49d831-6556-41df-9ddb-d1a6e937f548", *const k_caledor = "72afef73-f6b8-43a4-9713-38efabb4de09";
+    const bool esui = std::any_of(pending.begin(), pending.end(), [&](const Pending &pm) { return norm_key(pm.mod->info.id) == k_esui; });
+
     for (Pending &pm : pending) {
         OptionValues opts = pm.mod->info.values(pm.chosen);
         for (const auto &kv : ffnx) opts.emplace(kv.first, kv.second);   // a mod's own option wins
@@ -1325,6 +1344,11 @@ extern "C" int ff7_mods_load(const char *profile_path, const char *cache_dir) {
         }
         for (const ModFolder &f : mod.info.mod_folders) {
             if (!is_active(f.active_when.get(), opts, g.language)) continue;
+            if (esui && norm_key(mod.info.id) == k_caledor && norm_key(f.folder) == "stockmenu") {
+                mod.words_folder = f.folder;
+                std::fprintf(stderr, "[mods] %s: its menu layout is left out, Enhanced Stock UI's is used with its words\n", mod.name.c_str());
+                continue;
+            }
             add_folder(mi, f.folder);
             mod.hext_folders.push_back(f.folder);
             folders++;

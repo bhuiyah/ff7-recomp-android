@@ -225,6 +225,7 @@ extern "C" void ff7_platform_pad_autofire(int on) { g_autofire.store(on != 0); }
 extern "C" unsigned short ff7_bm_filter_pad(unsigned short buttons) __attribute__((weak));
 extern "C" void ff7_bm_player_input(void) __attribute__((weak));
 extern "C" int ff7_bm_escape(void) __attribute__((weak));
+extern "C" int ff7_swap_pad(unsigned short buttons, short lx, short ly, unsigned short ok, unsigned short cancel) __attribute__((weak));
 extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
     if (index != 0) return 0;          // the Thor's built-in controls (and any paired pad) are pad 0
     std::lock_guard<std::mutex> lk(g_pad_lock);
@@ -265,6 +266,15 @@ extern "C" int ff7_platform_pad_state(unsigned index, ff7_pad_state *out) {
             if (map[psx] == 0xF1) out->left_trigger = 255;
             else if (map[psx] == 0xF2) out->right_trigger = 255;
             else out->buttons |= ff7_pad_remap(psx == 2 ? 0x0100 : 0x0200, map);
+        }
+    }
+    // "Swap member for...?" (party_swap.cpp, #177): the pad picks there, the game sees none of it
+    if (ff7_swap_pad) {
+        const volatile uint32_t *map = (const volatile uint32_t *)(uintptr_t)FF7_PAD_MAP;
+        if (ff7_swap_pad(g_pad.buttons, g_pad.lx, g_pad.ly, ff7_pad_remap(0x2000, map), ff7_pad_remap(0x1000, map))) {
+            out->buttons = 0;
+            out->left_trigger = out->right_trigger = 0;
+            out->lx = out->ly = 0;
         }
     }
     // Customize's waits (#42; see k_cfg_wait)

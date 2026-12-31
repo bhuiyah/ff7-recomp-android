@@ -1794,3 +1794,15 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - "AP for everyone" (bench_ap; benchap=on): pay_bench_ap in boosters.cpp puts each bench member in place 0 for 0x5CAD70.
 - Tested (Thor, 60 FPS, pack save06 slot 13 with phs_lock = 1): changes to Yuffie, Cid, Barret, both places, attacks, Limits, a KO, results, escape, a state saved after a change.
   Not tested: Cait Sith, side and back attacks, ESUI's mini avatars. savestates/cmd ("save NAME", "load NAME") makes named test states without touching the slots.
+
+## 2.0.86: pick who comes in (#177); Enhanced Stock UI with Caledor's Italian translation (#172)
+- "Swap member" opens a list instead of taking the next one. party_swap.cpp owns it (Pick): open = 0xDC0E70 set every frame (Start's pause, 0x6CE8B3; it needs phase 0xBFCDFC == 4), so
+  it opens in the middle of a blow and only the change waits for the move's end. Snapshot "pick" (who, sel, list with ok = can be picked), sent every 30 ms while open; commands 10 (cancel)
+  and 20 + id. ff7_swap_pad in the pad read moves it and hides the pad from the game until the buttons are let go. "swapno" / "swapwhy": why a member can't leave, for the message box.
+- Drawn in one place at a time: DsView.pick (DS view), SwapPicker in CompanionView (panels), SwapPicker.Over over the game when no panels are in sight (CompanionView.onScreen).
+- #172 with the real mod: its StockMenu folder (menu pictures, letter widths, 1352 code bytes ESUI changes too) is left out when ESUI is on. words_read / words_write in ff7_hext.cpp run its
+  hext on a copy of the data and copy only the menus' own texts (ff7_menu_texts.h), after all mods: 402 words. Texts ESUI wrote with button pictures or columns stay English (6).
+  Four long words are shortened (k_shorter). The warning (ConflictChecker.menuPatches) is gone.
+- Tested (Thor, 60 FPS): D-pad, touch, Back, Cancel, refusal, knocked-out members grey, a change asked for during an attack, Cait Sith, the party back after a win; DS view, panels, one screen.
+  Both menu mods: main menu, Item, Magic, Materia, Equip, Status, Limit, Config, a battle; Caledor alone and with SYW Unified Menus: letters fine. The old crash itself was not reproduced here.
+  Not tested: shops and the naming screen with both mods, ESUI's mini avatars.

@@ -1,7 +1,9 @@
 // party_swap.cpp - changing a party member in the middle of a battle (GitHub #177).
 //
-// The member whose command menu is open goes to the bench and the next one from the PHS takes the
-// place, by a hotkey, the BOOST row or the second screen (companion.cpp's command 9). Off unless
+// The member whose command menu is open goes to the bench and one from the PHS takes the place. A
+// hotkey, the BOOST row or the second screen (companion.cpp's command 9) opens the list: the battle
+// is paused (0xDC0E70, what Start sets) while the player picks, with the D-pad, OK and Cancel here
+// (ff7_swap_pad) or by touch (commands 10 and 20 + id); SwapPicker.java and DsView.java draw it. Off unless
 // Settings > Game rules > "Swap members in battle" is on (boosters.txt partyswap=on). When the
 // battle is over the party is again what it was before it: field scripts count on it.
 //
@@ -16,6 +18,9 @@
 //   0x42A330(0, 0, slot, "NAME.DAT")  frees the slot's model and loads another; Vincent's Limits
 //                       do this in battle (animation script code at 0x42402A), followed by the
 //                       same relocation of the file's offsets and 0x42B66A(slot) as here
+#include <algorithm>
+#include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -26,6 +31,7 @@
 #include "log.h"
 #include "gamehacks.h"
 #include "ff7_savestate.h"
+#include "ff7_text_utf8.h"
 
 extern "C" int ff7_party_swap_on = 0;
 
@@ -59,6 +65,22 @@ struct Kept {
 constexpr uint32_t k_magic = 0x50415753;
 
 int g_wait;                      // a change asked for, waiting for an animation to end (frames)
+// Why not: on the game's screen, and "swapno" for the second screen's message box, which counts them.
+int g_no;
+std::string g_no_why;
+void say_no(const char *why) {
+    show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Swap member: %s", why);
+    g_no++;
+    g_no_why = why;
+    g_no_why[0] = (char)std::toupper((unsigned char)g_no_why[0]);
+}
+
+int g_want = -1;                 // who comes in then; -1: open the list
+constexpr uint32_t k_paused = 0xDC0E70;                         // Start's pause: nothing in the battle moves
+
+// The list, while the player picks. The game thread owns it; the commands from the screens arrive there too.
+struct Pick { bool open; int sel, n; uint8_t id[8]; bool ok[8]; } g_pick{};
+std::atomic<bool> g_swallow{ false };                           // the presses that closed it stay unseen until let go
 
 savemap_char *member(unsigned id) {
     savemap *sm = ff7_externals.savemap;
@@ -76,6 +98,29 @@ bool on_bench(unsigned id) {
     for (int i = 0; i < 3; i++) if (rd<uint8_t>(k_party + i) == id) return false;
     const uint8_t *c = bytes(member(id));
     return c[0] == id && rd<uint16_t>((uint32_t)(uintptr_t)(c + 0x2C)) > 0;
+}
+
+bool listed(unsigned id) {                                      // on_bench, or knocked out: shown, not to be picked
+    savemap *sm = ff7_externals.savemap;
+    if (id >= 9 || !(sm->phs_visi >> id & 1) || (sm->phs_lock >> id & 1) || bytes(member(id))[0] != id) return false;
+    for (int i = 0; i < 3; i++) if (rd<uint8_t>(k_party + i) == id) return false;
+    return true;
+}
+
+void pick_close() {
+    if (!g_pick.open) return;
+    g_pick.open = false;
+    g_swallow = true;
+    wr<uint8_t>(k_paused, 0);
+}
+
+void pick_open() {
+    g_pick = {};
+    for (unsigned id = 0; id < 9 && g_pick.n < 6; id++) if (listed(id)) { g_pick.ok[g_pick.n] = on_bench(id); g_pick.id[g_pick.n++] = (uint8_t)id; }
+    while (g_pick.sel < g_pick.n && !g_pick.ok[g_pick.sel]) g_pick.sel++;
+    if (g_pick.sel >= g_pick.n) return;
+    g_pick.open = true;
+    wr<uint8_t>(k_paused, 1);
 }
 
 int next_member(unsigned after) {
@@ -246,23 +291,94 @@ void ss_restore(void *, const void *data, size_t n) {
     std::memcpy(&g, data, n);
     if (g.changed && g.magic != k_magic) g = {};
 }
-void ss_before(void *) { g = {}; g_wait = 0; }                  // a state without the record: nothing changed
+void ss_before(void *) { g = {}; g_wait = 0; g_pick.open = false; }                  // a state without the record: nothing changed
 const ff7_savestate_hook g_hook = { "party-swap", nullptr, ss_save, ss_before, ss_restore, nullptr };
 struct Register { Register() { ff7_savestate_register(&g_hook); } } g_register;
 
 }  // namespace
 
 extern "C" void ff7_party_swap_request() {
+    if (g_pick.open) { pick_close(); return; }                   // the same button again: never mind
+    g_want = -1;
     if (!ff7_party_swap_on) { show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Swap members in battle is off (Settings, Game rules)"); return; }
     const char *why;
-    if (can_change(&why) == 2) { show_popup_msg(TEXTCOLOR_LIGHT_BLUE, "Swap member: %s", why); return; }
+    if (can_change(&why) == 2) { say_no(why); return; }
     g_wait = 600;
+}
+
+extern "C" void ff7_party_swap_cancel() { pick_close(); }
+extern "C" void ff7_party_swap_choose(int id) {
+    if (!g_pick.open || id < 0 || !on_bench((unsigned)id)) return;
+    pick_close();
+    g_want = id;
+    g_wait = 600;
+}
+
+// The pad while the list is open (src/android's pad read): it moves here, the game sees nothing. Two columns.
+extern "C" int ff7_swap_pad(unsigned short buttons, short lx, short ly, unsigned short ok, unsigned short cancel) {
+    static unsigned short before;
+    static std::chrono::steady_clock::time_point repeat;
+    constexpr int k_tilt = 16000;
+    if (lx < -k_tilt) buttons |= 4; else if (lx > k_tilt) buttons |= 8;
+    if (ly > k_tilt) buttons |= 1; else if (ly < -k_tilt) buttons |= 2;
+    if (!g_pick.open) {
+        before = buttons;
+        if (g_swallow && !buttons) g_swallow = false;
+        return g_swallow;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    unsigned short fresh = buttons & (unsigned short)~before;
+    if (fresh & 15) repeat = now + std::chrono::milliseconds(400);
+    else if ((buttons & 15) && now >= repeat) { fresh |= buttons & 15; repeat = now + std::chrono::milliseconds(130); }
+    before = buttons;
+    int to = g_pick.sel;
+    const int step = fresh & 1 ? -2 : fresh & 2 ? 2 : fresh & 4 ? -1 : fresh & 8 ? 1 : 0;
+    // the next one that can be picked that way; left and right stay in their row
+    for (int k = to + step; step && k >= 0 && k < g_pick.n; k += step) {
+        if ((step == 1 || step == -1) && k / 2 != g_pick.sel / 2) break;
+        if (g_pick.ok[k]) { to = k; break; }
+    }
+    g_pick.sel = to;
+    if (fresh & cancel) pick_close();
+    else if (fresh & ok) ff7_party_swap_choose(g_pick.id[g_pick.sel]);
+    return 1;
+}
+
+extern "C" int ff7_party_swap_picking() { return g_pick.open; }
+
+// ,"pick":{...} for the screens while it is open (companion.cpp's snapshot).
+std::string ff7_party_swap_json() {
+    if (!g_pick.open) return g_no ? "\"swapno\":" + std::to_string(g_no) + ",\"swapwhy\":\"" + g_no_why + "\"," : "";
+    char b[256];
+    const unsigned who = rd<uint8_t>(k_party + std::min<unsigned>(2, rd<uint8_t>(0xDC3C7C)));
+    savemap_char *w = member(who);
+    auto name = [&](unsigned id, savemap_char *c) {              // ESUI's mini avatars write over the party's first letters
+        char n[12];
+        std::memcpy(n, c->name, sizeof n);
+        if (g.names_ok) std::memcpy(n, g.names[id], 3);
+        return ff7text::to_utf8(n, sizeof n);
+    };
+    std::string j = "\"pick\":{\"who\":\"" + (w ? name(who, w) : std::string()) + "\",\"sel\":" + std::to_string(g_pick.sel) + ",\"list\":[";
+    for (int i = 0; i < g_pick.n; i++) {
+        savemap_char *c = member(g_pick.id[i]);
+        const unsigned hp = c->hp, mp = c->mp;
+        std::snprintf(b, sizeof b, "%s{\"id\":%u,\"name\":\"%s\",\"lv\":%u,\"hp\":%u,\"mhp\":%u,\"mp\":%u,\"mmp\":%u,\"ok\":%d}", i ? "," : "",
+                      g_pick.id[i], name(g_pick.id[i], c).c_str(), (unsigned)(uint8_t)c->level, hp, std::max<unsigned>(hp, c->max_hp),
+                      mp, std::max<unsigned>(mp, c->max_mp), g_pick.ok[i] ? 1 : 0);
+        j += b;
+    }
+    return j + "]},";
 }
 
 // Once per frame on the game thread (boosters.cpp).
 extern "C" void ff7_party_swap_frame() {
     if (!ff7_externals.savemap) return;
     const int mode = driver_mode();
+    if (g_pick.open) {
+        const char *w;
+        if (mode != MODE_BATTLE || can_change(&w) == 2) pick_close();   // a state loaded, the game left
+        else { wr<uint8_t>(k_paused, 1); return; }
+    }
     if (mode == MODE_FIELD || mode == MODE_WORLDMAP) {
         if (g.changed) {
             repair_names();
@@ -294,10 +410,13 @@ extern "C" void ff7_party_swap_frame() {
     g_wait--;
     const char *why;
     const int r = can_change(&why);
+    // the list opens at once, even in the middle of a blow (Start's pause needs phase 4); the change waits for its end
+    if (g_want < 0 && r != 2 && rd<uint8_t>(0xBFCDFC) == 4) { g_wait = 0; pick_open(); return; }
     if (r == 1) return;
     g_wait = 0;
-    if (r == 2) return;                                          // the turn went on meanwhile
-    const unsigned slot = rd<uint8_t>(0xDC3C7C);
-    const int id = next_member(rd<uint8_t>(k_party + slot));
-    if (id >= 0) change(slot, (unsigned)id);
+    if (r == 2) {                                                // the turn went on meanwhile
+        if (g_want >= 0) say_no(why);
+        return;
+    }
+    if (on_bench((unsigned)g_want)) change(rd<uint8_t>(0xDC3C7C), (unsigned)g_want);
 }

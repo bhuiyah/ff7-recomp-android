@@ -8,6 +8,7 @@
 // code write is checked against the lift's variant table (recomp_variants.c, emitted by
 // run_lift.py), and the function holding a write with no lifted counterpart is switched to
 // the x86 interpreter (src/interp), which runs the bytes in memory -- the patch included.
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -19,6 +20,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "ff7_menu_texts.h"
 #include "guest_alloc.h"
 #include "hext.hpp"
 #include "mods.h"
@@ -242,6 +244,73 @@ void apply_one(const std::string &mod, const std::string &file, const std::strin
     }
 }
 
+// ---- a translation's words in another mod's menus (GitHub #172) ----
+// ff7_mods_hext_words' files run on a copy of the game's data, before any mod's hext. After those,
+// each menu text that differs in the copy goes into the game, in its own place: a text and the empty
+// bytes after it. A text the menus' mod wrote with button pictures or in columns stays: its layout
+// counts on it. Nothing else of the files is used.
+constexpr uint32_t WORDS_LO = 0x00913000u, WORDS_HI = 0x00928000u;
+struct Words { std::vector<uint8_t> orig, now; std::string mod; } g_words;
+
+void words_read() {
+    ff7_mods_hext_words([](const char *mod, const char *file, const char *text, unsigned len, void *) {
+        if (g_words.now.empty()) {
+            g_words.orig.assign((const uint8_t *)(uintptr_t)WORDS_LO, (const uint8_t *)(uintptr_t)WORDS_HI);
+            g_words.now = g_words.orig;
+        }
+        g_words.mod = mod;
+        const ff7mods::HextResult r = ff7mods::hext_run(std::string(text, len), false, read32, [](uint32_t va, const uint8_t *b, uint32_t n) {
+            for (uint32_t i = 0; i < n; i++)
+                if (va + i >= WORDS_LO && va + i < WORDS_HI) g_words.now[va + i - WORDS_LO] = b[i];
+        });
+        if (!r.error.empty()) std::fprintf(stderr, "[hext] %s %s (words): stopped at: %s\n", mod, file, r.error.c_str());
+    }, nullptr);
+}
+
+// Italian words too wide for Enhanced Stock UI's boxes and columns, as the mod shortens others ("Prot.").
+constexpr struct { const char *from, *to; } k_shorter[] = {
+    { "Protezione:", "Prot.:" }, { "Accessorio:", "Acc.:" }, { "Equipaggia", "Equip." }, { "Formazione", "Formaz." },
+};
+
+void shorten(uint8_t *text, uint32_t room) {
+    for (const auto &w : k_shorter) {
+        const uint32_t n = (uint32_t)std::strlen(w.from), m = (uint32_t)std::strlen(w.to);
+        if (n >= room || text[n] != 0xFF) continue;
+        bool same = true;
+        for (uint32_t i = 0; i < n && same; i++) same = text[i] == (uint8_t)(w.from[i] - 0x20);   // the game's letters
+        if (!same) continue;
+        for (uint32_t i = 0; i < m; i++) text[i] = (uint8_t)(w.to[i] - 0x20);
+        text[m] = 0xFF;
+        return;
+    }
+}
+
+void words_write() {
+    if (g_words.now.empty()) return;
+    int put = 0, kept = 0;
+    const uint32_t *const all = ff7_menu_texts, *const last = std::end(ff7_menu_texts);
+    for (const uint32_t *t = all; t != last; t++) {
+        const uint32_t a = *t - WORDS_LO, next = t + 1 != last ? t[1] - WORDS_LO : WORDS_HI - WORDS_LO;
+        const uint8_t *orig = g_words.orig.data(), *now = g_words.now.data();
+        uint32_t e = a;
+        while (e < next && orig[e] != 0xFF) e++;
+        if (e == next) continue;                                 // runs into the next text: not one of its own
+        for (e++; e < next && (orig[e] == 0 || orig[e] == 0xFF); e++) {}
+        if (std::equal(orig + a, orig + e, now + a)) continue;
+        uint8_t *g = (uint8_t *)(uintptr_t)*t;
+        bool own = false;                                        // the menus' mod needs its own version
+        for (uint32_t i = 0; i < e - a && g[i] != 0xFF; i++) own |= g[i] >= 0x80 || (i > 0 && i + 1 < e - a && !g[i] && !g[i - 1] && g[i + 1] != 0xFF);
+        if ((own && !std::equal(orig + a, orig + e, g)) || std::find(now + a, now + e, 0xFF) == now + e) { kept++; continue; }
+        const std::vector<uint8_t> before(g, g + (e - a));
+        std::copy(now + a, now + e, g);
+        shorten(g, e - a);
+        note_mod_data(*t, before, g);
+        put++;
+    }
+    std::fprintf(stderr, "[hext] %s: %d of its menu words put in, %d left as they are\n", g_words.mod.c_str(), put, kept);
+    g_words = {};
+}
+
 }  // namespace
 
 // Did a mod's hext change the text at va (up to and including its end byte)? FFNx's French,
@@ -271,9 +340,11 @@ extern "C" void ff7_hext_apply_mods(void) {
         write_status();                              // an empty file: no hext this run
         g_status_batch = true;
     }
+    words_read();
     ff7_mods_hext([](const char *mod, const char *file, const char *text, unsigned len, void *ctx) {
         apply_one(mod, file, std::string(text, len), true, *static_cast<Ctx *>(ctx));
     }, &c);
+    words_write();
     // Settings > Game boosters > Save anywhere (boosters.txt "saveanywhere=on", beside the game folder):
     // the main menu builds its lock mask from the save data, then always unlocks Quit
     // (and cx, 0xFBFF at 0x6CA3F5). Clearing the Save bit (0x200) there as well unlocks Save
