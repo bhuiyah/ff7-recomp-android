@@ -1092,6 +1092,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
                     getIntent().getIntExtra("touch_float_l", 100) / 100f, getIntent().getIntExtra("touch_float_r", 100) / 100f);
             touch.setHidden(getIntent().getStringExtra("touch_hidden"));   // Buttons shown (#88)
             touch.setPadStyle(getIntent().getIntExtra("touch_dpad", 0));   // ring, cross, four buttons (#147)
+            touch.setSymbols(getIntent().getIntExtra("button_symbols", 0));   // letters or PlayStation (#174)
             touch.setAutoHide(getIntent().getIntExtra("touch_autohide", 0));   // fade out after a while (#98)
             touchLayoutKey = TouchControls.layoutKey(this);
             touch.setLayout(touchLayout());   // size, opacity, positions (#28), this screen's (#66)

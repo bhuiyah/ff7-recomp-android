@@ -112,6 +112,15 @@ final class TouchControls extends View {
     private int padStyle;
     void setPadStyle(int style) { padStyle = style; invalidate(); }
 
+    /** A, B, X, Y as PlayStation symbols (#174, FfnxOptions.prompts): only what is drawn, the same as the game's texts. */
+    private static final String[] SYMBOLS = { "ABXY", "\u2715\u25CB\u25A1\u25B3", "\u25CB\u2715\u25B3\u25A1" };
+    private int symbols;
+    void setSymbols(int style) { symbols = style; invalidate(); }
+    private String shown(Btn btn) {
+        int i = btn.round ? SYMBOLS[0].indexOf(btn.label) : -1;
+        return i < 0 ? btn.label : SYMBOLS[symbols].substring(i, i + 1);
+    }
+
     static java.util.Set<String> hiddenSet(String hidden) {
         java.util.Set<String> s = new java.util.LinkedHashSet<>();
         if (hidden != null) for (String n : hidden.split(",")) if (!n.trim().isEmpty()) s.add(n.trim());
@@ -742,10 +751,10 @@ final class TouchControls extends View {
                 c.drawOval(btn.r, fill);
                 c.drawOval(btn.r, line);
                 if (!btn.hint.isEmpty()) {
-                    c.drawText(btn.label, btn.r.centerX(), cy - unit * 0.08f, text);
+                    c.drawText(shown(btn), btn.r.centerX(), cy - unit * 0.08f, text);
                     c.drawText(btn.hint, btn.r.centerX(), cy + unit * 0.24f, small);
                 } else {
-                    c.drawText(btn.label, btn.r.centerX(), cy, text);
+                    c.drawText(shown(btn), btn.r.centerX(), cy, text);
                 }
             } else {
                 float rr = btn.r.height() / 2;

@@ -156,7 +156,23 @@ EDITS = [
      '  int column;\n  int row;\n'
      '  // FF7Recomp (#42): Circle (5) is the pad\'s A here, Cross (6) its B\n'
      '  if (atlas == prompt_atlas::xbox && (button == 5 || button == 6)) button = 11 - button;\n'
+     '  // FF7Recomp (#174): PlayStation symbols by where the button is: 1 A is Cross (a PlayStation or Xbox\n'
+     '  // pad), 2 A is Circle (A on the right), whose X is then Triangle (4) and Y Square (7)\n'
+     '  if (atlas == prompt_atlas::playstation && ff7r_button_prompts == 1 && (button == 5 || button == 6)) button = 11 - button;\n'
+     '  if (atlas == prompt_atlas::playstation && ff7r_button_prompts == 2 && (button == 4 || button == 7)) button = 11 - button;\n'
      '  switch (button)\n'),
+    # GitHub #174: the button pictures as PlayStation symbols (ff7r_button_prompts; the game's own
+    # buttons_ps4.png). An Android pad is always XInput here, so FFNx only ever chose the Xbox ones.
+    ('ff7/universal_buttons.cpp', 'static prompt_atlas select_prompt_atlas()\n{\n',
+     'extern int ff7r_button_prompts;   // cfg.cpp, FF7Recomp (#174)\n\n'
+     'static prompt_atlas select_prompt_atlas()\n{\n'
+     '  if (ff7r_button_prompts) return prompt_atlas::playstation;   // FF7Recomp (#174)\n'),
+    ('cfg.cpp', 'bool ff8_use_gamepad_icons;\n',
+     'bool ff8_use_gamepad_icons;\nint ff7r_button_prompts;   // FF7Recomp (#174)\n'),
+    ('cfg.cpp', '\tff8_use_gamepad_icons = config["ff8_use_gamepad_icons"].value_or(false);\n',
+     '\tff8_use_gamepad_icons = config["ff8_use_gamepad_icons"].value_or(false);\n'
+     '\tff7r_button_prompts = config["ff7r_button_prompts"].value_or(0);   // FF7Recomp (#174)\n'
+     '\tif (ff7r_button_prompts < 0 || ff7r_button_prompts > 2) ff7r_button_prompts = 0;\n'),
     # GitHub #42: Config > Customize's icons took their row from the text's y ((y - 124) / 24),
     # but menu mods (Enhanced Stock UI) draw the rows a little higher: OK and CANCEL both
     # came out as row 0 and every row below showed the binding of the row above it. The game

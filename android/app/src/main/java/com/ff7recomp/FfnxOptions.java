@@ -51,7 +51,14 @@ final class FfnxOptions {
         new Opt("enable_voice_auto_text", "Voiced text boxes close by themselves", "With a voice-acting mod: when the line has been spoken", true),
     };
 
+    /** GitHub #174: 1, 2: PlayStation symbols, A as Cross or as Circle (tools/ffnx_edit_android.py, TouchControls.setSymbols). */
+    static final String PROMPTS_KEY = "ff7r_button_prompts";
+
     static final Opt[] GAME = {
+        new Opt(PROMPTS_KEY, "Button symbols",
+                "The buttons shown in the game's texts and on the on-screen controls. PlayStation: \u2715 confirms for a PlayStation or Xbox "
+                + "controller; \u25CB confirms for a handheld with A on the right",
+                new String[] { "-1", "1", "2" }, new String[] { "A B X Y (default)", "PlayStation, \u2715 confirms", "PlayStation, \u25CB confirms" }),
         new Opt("external_music_resume", "Music carries on where it left off",
                 "Back on the world map (and other known areas) the music resumes instead of starting again", true),
         new Opt("mdef_fix", "Armor counts toward magic defense", "A fix to the original game's formula (FFNx's default)", true),
@@ -88,6 +95,12 @@ final class FfnxOptions {
             if (v != null && !v.isEmpty()) m.put(o.key, v);
         }
         return m;
+    }
+
+    /** PROMPTS_KEY as a number: 0 letters, 1 or 2 PlayStation. */
+    static int prompts(SharedPreferences p) {
+        String v = p.getString(PREFIX + PROMPTS_KEY, "");
+        return "1".equals(v) ? 1 : "2".equals(v) ? 2 : 0;
     }
 
     static boolean known(String key) {

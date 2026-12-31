@@ -1755,3 +1755,14 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   the writes (#134). They land now, and code there runs in the interpreter.
 - Thor: a hext of ours (0x7152EA: jmp 0x400740; there push eax, 0x40, 0x3B, jmp back) moves the Item menu's help line. A battle on one screen with and without the
   on-screen controls, HP after a hit; the two-screen battle as before with the setting on. Not seen: more than one enemy, a real mod with code in that page.
+
+## 2.0.82: a tap on an enemy aims straight at it (#173); PlayStation button symbols (#174); a warning for two menu mods (#172)
+- G_TARGET searched for the target with D-pad presses. Where the hand goes depends on where everyone stands, so with three enemies it could loop without getting there.
+  Thor, 2.0.81, formation 322, the reporter's save: a tap on the third (Sweeper) went Grunt A, B, A, Cloud, A, B... and gave up on Grunt A. The hand is now put on the
+  target (put_hand, as the D-pad on the second screen has done since 2.0.21), then OK; the presses are only the fallback. Same battle on 2.0.82: three taps out of
+  three hit the Sweeper with the hand on nobody else, and an attack on Cloud went across. Auto battle uses the same path.
+- ff7r_button_prompts (FFNx.toml, Settings > Game rules > Button symbols): 1 = A is Cross, 2 = A is Circle (A on the right: X is then Triangle, Y Square). FFNx draws
+  the game's own data/png/buttons_ps4.png; TouchControls draws the same symbols. A UI mod's own button pictures stay (Enhanced Stock UI's "Press A to end").
+  Seen on Config > Customize with and without mods; not in a field's text.
+- ConflictChecker.menuPatches: Enhanced Stock UI with Caledor's stockUI option. Both change 0x7152ED-0x7152F1, so the Item menu calls into the middle of an instruction.
+  Seen with a stand-in for Caledor's mod (its id and option), not the real one.

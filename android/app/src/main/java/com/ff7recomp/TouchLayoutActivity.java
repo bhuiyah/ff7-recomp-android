@@ -40,6 +40,7 @@ public class TouchLayoutActivity extends Activity {
         controls.setLayout(TouchControls.savedLayout(prefs, key));
         controls.setHidden(prefs.getString("touch_hidden", ""));
         controls.setPadStyle(prefs.getInt("touch_dpad", 0));   // #147
+        controls.setSymbols(FfnxOptions.prompts(prefs));       // #174
         controls.setEditing(true, this::save);
         root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 

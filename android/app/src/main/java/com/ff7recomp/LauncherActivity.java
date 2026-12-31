@@ -4039,6 +4039,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("touch_haptic", prefs.getInt("touch_haptic", 0))       // #98
                     .putExtra("touch_haptic_strength", prefs.getInt("touch_haptic_strength", 1))   // #99
                     .putExtra("touch_dpad", prefs.getInt("touch_dpad", 0))   // #147
+                    .putExtra("button_symbols", FfnxOptions.prompts(prefs))   // #174
                     .putExtra("touch_autohide", prefs.getInt("touch_autohide", 0))
                     .putExtra("portrait", prefs.getBoolean("portrait", false))
                     .putExtra("split", prefs.getBoolean("split", false))

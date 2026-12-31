@@ -139,6 +139,7 @@ struct Steer {
     int slot0 = -1;            // whose turn the tap was for; another's turn ends it
     int fin_st = 0, fin_slot = 0, fin_tries = 0;
     int target_last = -1, target_prev = -1, target_loop = 0, same = 0, turns = 0, toggles = 0;
+    int direct = 0;            // G_TARGET: how often the hand was put on the target outright (#173)
     unsigned short dir = 0;
     bool move_only = false;    // the D-pad's moves (ff7_bm_filter_pad): no OK at the goal
 } g;
@@ -204,6 +205,15 @@ bool escape_now() {
     for (int i = 0; i < 3; i++)               // someone who can run
         if ((rd<uint16_t>(k_party_mask) >> i & 1) && rd<uint16_t>(k_atb_speed + 0x44 * i) != 0) return true;
     return false;
+}
+
+// Puts the hand on an actor as the game's own moves do (the targeting code, 0x6E6A2B / 0x6E6AF1): the
+// moving index 0xDC3C98, then the hand's actor 0xDC3C9C. 0xDC3C94 too: the targeting's set-up (0x6E5DC0)
+// copies it to both, and without it the hand was back on the old target the next frame (seen on the Thor).
+void put_hand(int actor) {
+    *(volatile uint8_t *)(uintptr_t)k_tgt_start = (uint8_t)actor;
+    *(volatile uint8_t *)(uintptr_t)k_tgt_index = (uint8_t)actor;
+    *(volatile uint8_t *)(uintptr_t)k_tgt_actor = (uint8_t)actor;
 }
 
 void auto_tick() {
@@ -468,6 +478,10 @@ extern "C" void ff7_bm_tick() {
         return;
     }
     case G_TARGET: {
+        // The hand is put on the target outright, then OK (#173: with three enemies and more the
+        // presses below sent it back and forth between the others, and it could give up before it
+        // got there). They stay for a target the game doesn't list, or a hand that doesn't stay.
+        //
         // Which way the hand goes depends on where everyone stands: normally Up/Down within a side
         // (stopping at the ends) and Right to the other side, but a back attack mirrors that (Right
         // then moves between the party). The game also ignores presses while an attack plays. So
@@ -483,6 +497,13 @@ extern "C" void ff7_bm_tick() {
         }
         const int cur = rd<uint8_t>(k_tgt_actor);
         if (cur == s.a) { if (s.move_only) { s.goal = G_NONE; return; } press(PAD_OK, true); return; }
+        if (s.direct < 3 && s.a >= 0 && s.a < 10 && !(rd<uint8_t>(k_tgt_mode) & 4)
+            && (rd<uint16_t>(k_tgt_mask) >> s.a & 1)) {
+            s.direct++;
+            put_hand(s.a);
+            s.phase = 2; s.timer = 3;                  // drawn there before OK, and checked again
+            return;
+        }
         if (s.dir == 0) {
             const bool want_party = s.a < 4, on_party = cur < 4;
             s.dir = want_party != on_party ? PAD_RIGHT : s.a > cur ? PAD_DOWN : PAD_UP;
@@ -568,16 +589,10 @@ void move_target(unsigned short dir) {
     if (k == (int)order.size()) k = 0;
     const int to = (dir & PAD_DOWN) ? k + 1 : k - 1;
     if (to < 0 || to >= (int)order.size()) return;
-    // Set as the game's own moves do (the targeting code, 0x6E6A2B / 0x6E6AF1): the moving index
-    // 0xDC3C98, then the hand's actor 0xDC3C9C. Steering by presses instead searched the
-    // directions and the hand wandered over the others first (the maintainer: "aiming is not
-    // working well"). A tap still steers.
+    // Not steered by presses: those searched the directions and the hand wandered over the
+    // others first (the maintainer: "aiming is not working well").
     if (g.goal == G_TARGET) g.goal = G_NONE;
-    // 0xDC3C94 too: the targeting's set-up (0x6E5DC0) copies it to 0xDC3C98 and 0xDC3C9C, and
-    // without it the hand was back on the old target the next frame (seen on the Thor)
-    *(volatile uint8_t *)(uintptr_t)k_tgt_start = (uint8_t)order[to];
-    *(volatile uint8_t *)(uintptr_t)k_tgt_index = (uint8_t)order[to];
-    *(volatile uint8_t *)(uintptr_t)k_tgt_actor = (uint8_t)order[to];
+    put_hand(order[to]);
 }
 }  // namespace
 
