@@ -1766,3 +1766,12 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   Seen on Config > Customize with and without mods; not in a field's text.
 - ConflictChecker.menuPatches: Enhanced Stock UI with Caledor's stockUI option. Both change 0x7152ED-0x7152F1, so the Item menu calls into the middle of an instruction.
   Seen with a stand-in for Caledor's mod (its id and option), not the real one.
+
+## 2.0.83: Play stays usable after a game (#175)
+- background() disabled the menu's Play; the line in updateStatus() that enabled it again went away with the launcher redesign (2.0.59), so Play was dead after the first
+  game, or any other background job, until the launcher restarted. Start on a controller and the rows of the Play page still worked. It is no longer disabled: it opens
+  the Play page, whose rows say why the game can't start yet (#156).
+  Thor: 2.0.82 left the game with Play disabled; 2.0.83 did not, twice, started by touch from Help.
+- Open, found while checking FF8's #43 against our manifests: FFNx's Ramuh camera patch (animations.cpp, run_ramuh_camera_597206 + 0x44, value 0x000B9585, 30/60/120 FPS
+  battles) rewrites the opcode byte and offset of the jne at 0x597249 (0x597DDF -> 0x597DE4). manifest_patches takes it for a live operand, so the lift keeps the old
+  jump. FF8's fix can't be copied as it is: 0x747C94 is no operand of the original code but is one of the patched code (mov [addr], eax) and must stay live.

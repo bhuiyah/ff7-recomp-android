@@ -4987,7 +4987,8 @@ public class LauncherActivity extends Activity {
 
     private void background(Job job) {
         busy = true;
-        playButton.setEnabled(false);
+        // Play stays tappable: it opens the Play page, whose rows say why the game cannot start yet.
+        // It was disabled here and, since the redesign, never enabled again (GitHub #175).
         new Thread(() -> {
             String msg;
             try { msg = job.run(); } catch (Exception e) { msg = "Failed: " + e.getMessage(); }
