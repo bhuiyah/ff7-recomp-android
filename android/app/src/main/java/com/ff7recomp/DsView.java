@@ -1028,6 +1028,10 @@ final class DsView {
         for (int y = 10; y < 318; y++) dot(251, y, 0x5A6EAA);
         String[] l = { "Items", "Key Items", "Materia", "World map", "Missables", "Records", battle ? "Cancel" : "Menu" };
         int[] lp = { ITEMS, KEYS, MATERIA, WORLD, MISSABLE, RECORDS, -1 };
+        if (battle && s.optInt("swap") == 1) {                  // Swap members in battle (#177)
+            l = java.util.Arrays.copyOf(l, 8); l[7] = "Swap member";
+            lp = java.util.Arrays.copyOf(lp, 8); lp[7] = -2;
+        }
         int speed = s.optInt("speed", 1), slow = s.optInt("slow");
         String[] t = { "Guide", "Save state", "Load state", "Speed", "Slow", "No battles", "Full HP/MP", "Autobattle", "Escape" };
         int[] cmd = { 0, CompanionView.CMD_SAVE, CompanionView.CMD_LOAD, CompanionView.CMD_SPEED, CompanionView.CMD_SLOW, CompanionView.CMD_BATTLES, CompanionView.CMD_BPLUS, CompanionView.CMD_AUTO, CompanionView.CMD_ESCAPE };
@@ -1038,7 +1042,8 @@ final class DsView {
             if (i > 0) { if (i < l.length) rule(106, 244, y - 1); rule(258, 404, y - 1); }
             if (i < l.length) {
                 fit(110, y + 8, l[i], 140, i == 4 && v.missables() != null ? GOLD : WHITE);
-                if (lp[i] >= 0) hit(98, y, 152, rh, K_PAGE, lp[i], 0); else hit(98, y, 152, rh, K_MENU, 0, 0);
+                if (lp[i] == -2) hit(98, y, 152, rh, K_CMD, CompanionView.CMD_MEMBER, 1);   // and back to the commands
+                else if (lp[i] >= 0) hit(98, y, 152, rh, K_PAGE, lp[i], 0); else hit(98, y, 152, rh, K_MENU, 0, 0);
             }
             if (i == 0 && !v.guideButton()) continue;
             int ty = v.guideButton() ? y : y - rh;   // no Guide: the other tools move up
@@ -1390,7 +1395,7 @@ final class DsView {
         case K_MEMBER: if (partyAt(h.a) != null) { if (member != h.a) slot = -1; member = h.a; page = MATERIA; } break;
         case K_SLOT: slot = h.a; break;
         case K_GUIDE: v.guideTap(); break;
-        case K_CMD: v.command(h.a); break;
+        case K_CMD: v.command(h.a); if (h.b == 1) page = HOME; break;
         case K_MENU: page = HOME; v.menuTap(); break;
         case K_WORLD: v.worldToggle(); break;
         case K_LEAVE: page = HOME; v.leaveTap(); break;

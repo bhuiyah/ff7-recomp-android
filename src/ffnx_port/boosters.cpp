@@ -30,6 +30,8 @@ int ff7r_always_run = 0;        // field: moving runs, holding run walks (booste
 void ff7_platform_pad_autofire(int on);   // src/android: confirm held repeats (GitHub #33)
 void ff7_rumble_set_level(int level);     // rumble.cpp: 0 off, 1 light, 2 strong
 void ff7_rumble_frame(int mode);
+extern int ff7_party_swap_on;             // party_swap.cpp
+void ff7_party_swap_frame();
 }
 
 namespace {
@@ -81,14 +83,39 @@ void spoils_hook() {
 constexpr uint32_t k_bench_call = 0x431817, k_bench_callee = 0x5C6E7B;
 bool g_bench_full;
 
+// AP for them too (GitHub #177; boosters.txt benchap=on): the game pays AP by place in the party
+// (0x5CAD70(slot, AP): the character's materia, by the weapon's growth in the slot's record, +0x40E;
+// the armor's it looks up itself). Each member on the bench stands in the first place for the call.
+// The slot's list of materia that went up a level (0xC069B0) is for the results screen: kept.
+bool g_bench_ap;
+
+void pay_bench_ap(uint32_t members) {
+    const auto b = [](uint32_t a) -> uint8_t & { return *reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(a)); };
+    constexpr uint32_t k_party = 0xDC0230, k_growth = 0xDBA498 + 0x40E, k_up = 0xC069B0, k_weapons = 0xDBE730;
+    savemap *sm = ff7_externals.savemap;
+    const uint32_t ap = *reinterpret_cast<uint32_t *>(static_cast<uintptr_t>(k_total_ap));
+    if (!sm || !ap) return;
+    const uint8_t first = b(k_party), growth = b(k_growth), up0 = b(k_up), up1 = b(k_up + 1);
+    const gfn<void(uint32_t, uint32_t)> pay(0x5CAD70);
+    for (unsigned id = 0; id < 9; id++) {
+        if (!(members >> id & 1) || (unsigned char)sm->chars[id].id != id) continue;
+        b(k_party) = (uint8_t)id;
+        b(k_growth) = b(k_weapons + 0x2C * (unsigned char)sm->chars[id].equipped_weapon + 6);
+        pay(0u, ap > 0xFFFF ? 0xFFFF : ap);
+    }
+    b(k_party) = first; b(k_growth) = growth; b(k_up) = up0; b(k_up + 1) = up1;
+    std::fprintf(stderr, "[boosters] battle AP %u to the members not in the party (0x%03X)\n", ap, members);
+}
+
 void bench_exp_hook(uint32_t members) {
     uint32_t &exp = *reinterpret_cast<uint32_t *>(static_cast<uintptr_t>(k_total_exp));
     const uint32_t total = exp;
-    exp = scaled(total, 2, 2u * 9999999u);
+    if (g_bench_full) exp = scaled(total, 2, 2u * 9999999u);
     const gfn<void(uint32_t)> callee(k_bench_callee);
     callee(members);   // what the call did
     exp = total;
-    std::fprintf(stderr, "[boosters] battle EXP %u in full to the members not in the party (0x%03X)\n", total, members);
+    if (g_bench_full) std::fprintf(stderr, "[boosters] battle EXP %u in full to the members not in the party (0x%03X)\n", total, members);
+    if (g_bench_ap) pay_bench_ap(members);
 }
 
 // A battle's clock held for good (GitHub #108). Scripts hold the ATB while something plays: animation
@@ -212,6 +239,10 @@ void read_defaults() {
             if (g >= 1 && g <= 100) g_ap_mult = g;
         } else if (!std::strcmp(key, "benchexp")) {
             g_bench_full = !std::strcmp(val, "full");
+        } else if (!std::strcmp(key, "benchap")) {
+            g_bench_ap = !std::strcmp(val, "on");
+        } else if (!std::strcmp(key, "partyswap")) {
+            ff7_party_swap_on = !std::strcmp(val, "on");   // Settings > Game rules (#177)
         } else if (!std::strcmp(key, "autofire")) {
             g_autofire = !std::strcmp(val, "on");
         } else if (!std::strcmp(key, "alwaysrun")) {
@@ -227,11 +258,11 @@ void read_defaults() {
         if (site[0] == 0xE8 && k_spoils_call + 5 + (uint32_t)rel == k_spoils_callee) replace_call(k_spoils_call, &spoils_hook);
         else std::fprintf(stderr, "[boosters] battle spoils code changed (a mod?): gil/EXP/AP boosters off\n");
     }
-    if (g_bench_full) {
+    if (g_bench_full || g_bench_ap) {
         const uint8_t *site = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(k_bench_call));
         int32_t rel; std::memcpy(&rel, site + 1, 4);
         if (site[0] == 0xE8 && k_bench_call + 5 + (uint32_t)rel == k_bench_callee) replace_call(k_bench_call, &bench_exp_hook);
-        else std::fprintf(stderr, "[boosters] bench EXP code changed (a mod?): full EXP for everyone off\n");
+        else std::fprintf(stderr, "[boosters] bench EXP code changed (a mod?): full EXP and AP for everyone off\n");
     }
     std::fprintf(stderr, "[boosters] defaults: speed %gx (button steps %d), random battles %s, battle enhancement %s, frame skipping %s, catch-up %s\n",
                  gamehacks.getCurrentSpeedhack(), g_speed_steps, gamehacks.companionBattlesWanted() ? "on" : "off",
@@ -533,6 +564,7 @@ extern "C" void ff7_boosters_frame() {
         vsync_state = want;
     }
 
+    ff7_party_swap_frame();
     ff7_rumble_frame(mode);
 
     const bool battle = mode == MODE_BATTLE && ff7_externals.battle_context;

@@ -398,6 +398,8 @@ extern "C" int ff7_booster_no_encounters();
 extern "C" int ff7_booster_battle;
 extern "C" int ff7_booster_auto;
 extern "C" int ff7_booster_escape;
+extern "C" int ff7_party_swap_on;                               // party_swap.cpp
+extern "C" void ff7_party_swap_request();
 
 // The 2x button: 2x on, or back to normal speed. FFNx's own toggle switches the speed hack on
 // at its current speed, which is 1x unless the launcher's 2x option set a minimum.
@@ -437,9 +439,9 @@ std::string build_snapshot() {
     j.reserve(2048);
     char b[512];
     snprintf(b, sizeof b, "{\"ready\":1,\"mode\":\"%s\",\"loc\":\"%s\",\"gil\":%u,\"time\":%u,\"speed2x\":%d,"
-             "\"speed\":%d,\"speedx\":\"%g\",\"gm\":%d,\"slow\":%d,\"noenc\":%d,\"bplus\":%d,\"auto\":%d,\"esc\":%d,\"cine\":%d,\"party\":[",
+             "\"speed\":%d,\"speedx\":\"%g\",\"gm\":%d,\"slow\":%d,\"noenc\":%d,\"bplus\":%d,\"auto\":%d,\"esc\":%d,\"swap\":%d,\"cine\":%d,\"party\":[",
              mode_name(mode), loc, sm->gil, seconds, gamehacks.getCurrentSpeedhack() > 1.0 ? 1 : 0,
-             ff7_booster_speed(), ff7_booster_speed_x(), gm_now, ff7_booster_slow(), ff7_booster_no_encounters(), ff7_booster_battle, ff7_booster_auto, ff7_booster_escape, cinematic(mode) ? 1 : 0);
+             ff7_booster_speed(), ff7_booster_speed_x(), gm_now, ff7_booster_slow(), ff7_booster_no_encounters(), ff7_booster_battle, ff7_booster_auto, ff7_booster_escape, ff7_party_swap_on, cinematic(mode) ? 1 : 0);
     j += b;
     {
         char at[96];
@@ -534,7 +536,8 @@ std::string build_snapshot() {
 }  // namespace
 
 // Commands: 1 speed 1x/2x/3x, 2 save state (current slot), 3 load it, 4 random battles on/off,
-// 5 battle enhancement on/off, 6 slow motion off/0.5x/0.25x, 7 auto battle on/off, 8 auto escape on/off (boosters.cpp).
+// 5 battle enhancement on/off, 6 slow motion off/0.5x/0.25x, 7 auto battle on/off, 8 auto escape on/off (boosters.cpp),
+// 9 the member choosing goes to the bench, the next one comes in (party_swap.cpp).
 extern "C" void ff7_companion_frame() {
     ff7_companion_battle_tick();
     ff7_bm_tick();
@@ -543,6 +546,7 @@ extern "C" void ff7_companion_frame() {
     int cmd = g_command.exchange(0);
     switch (cmd) {
     case 1: case 4: case 5: case 6: case 7: case 8: ff7_boosters_command(cmd); break;
+    case 9: ff7_party_swap_request(); break;
     case 2: ff7_savestate_request(0, "current"); break;
     case 3: ff7_savestate_request(1, "current"); break;
     default: break;

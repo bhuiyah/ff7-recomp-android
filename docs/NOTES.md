@@ -1783,3 +1783,14 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
   ones: only a change of field id clears it, and ff7_field_reset_blink_frames dropped just the lighting. A new head on an old one's address, drawn before its own model
   blinked, matched the dead entry. They are now forgotten at field enter; ff7_internal_blink_eye fills them again when the model blinks. Upstream FFNx has the same code.
 - Depends on what the heap reuses, so it was not replayed. Thor, 14 mods, 60 FPS: two battles and back to the same field each time, no fault.
+
+## 2.0.85: members changed in battle, AP for the bench (#177)
+- Settings > Game rules > "Swap members in battle" (party_swap; boosters.txt partyswap=on): party_swap.cpp, companion command 9 (hotkey "Swap member", BOOST row,
+  Extras, DS view More). The member whose command menu is open goes to the bench, the next standing one of phs_visi & ~phs_lock comes in. The addresses are in the file's header.
+- 0x5CF650 / 0x703517 pass over party id 0xFF: hide the other two and they set up one place. Model: as Vincent's transformation (0x42402A): 0x42A330, offsets relocated, 0x42B66A.
+- The game keeps the party from the start of a battle at 0x9AD1B0 and puts it back at the end (0x41B938), BEFORE the results screen writes HP by place: change both.
+  The party before the battle is put back on the first field / world frame; its records and Limits (0x703517 only runs at a mode change) are rebuilt then.
+- Not offered: Battle Square, formations from 0x3D0, a party with an empty place, Frog / Mini, transformed, manipulating, knocked out.
+- "AP for everyone" (bench_ap; benchap=on): pay_bench_ap in boosters.cpp puts each bench member in place 0 for 0x5CAD70.
+- Tested (Thor, 60 FPS, pack save06 slot 13 with phs_lock = 1): changes to Yuffie, Cid, Barret, both places, attacks, Limits, a KO, results, escape, a state saved after a change.
+  Not tested: Cait Sith, side and back attacks, ESUI's mini avatars. savestates/cmd ("save NAME", "load NAME") makes named test states without touching the slots.

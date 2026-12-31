@@ -75,9 +75,9 @@ final class TouchControls extends View {
     private Btn[] buttons = base;
 
     // the boosters' row (#159): the panels' commands and what each shows (boostValue)
-    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+", "Auto battle", "Auto escape" };
-    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS, Hotkeys.AUTO, Hotkeys.ESCAPE };
-    private final RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF() };
+    private static final String[] BOOST_NAMES = { "Speed", "Slow motion", "No battles", "Battle+", "Auto battle", "Auto escape", "Swap member" };
+    private static final int[] BOOST_CMDS = { Hotkeys.SPEED, Hotkeys.SLOW, Hotkeys.BATTLES, Hotkeys.BPLUS, Hotkeys.AUTO, Hotkeys.ESCAPE, Hotkeys.MEMBER };
+    private RectF[] boostRects = { new RectF(), new RectF(), new RectF(), new RectF(), new RectF(), new RectF() };
     private boolean boostOpen;
     private final Runnable boostRefresh = new Runnable() {
         @Override public void run() {
@@ -463,7 +463,7 @@ final class TouchControls extends View {
         placeItems(w, h, true);
         // the row it opens: at the top between the shoulders if the names fit, else lower down
         float nameW = 0;
-        for (String n : BOOST_NAMES) nameW = Math.max(nameW, small.measureText(n));
+        for (int i = 0; i < boostRects.length; i++) nameW = Math.max(nameW, small.measureText(BOOST_NAMES[i]));
         others.add(boost.r);
         float[][] shown = new float[others.size()][];
         for (int i = 0; i < shown.length; i++) { RectF o = others.get(i); shown[i] = new float[] { o.left, o.top, o.right, o.bottom }; }
@@ -500,6 +500,10 @@ final class TouchControls extends View {
     TouchControls(Context c, Listener l) {
         super(c);
         listener = l;
+        if (c.getSharedPreferences("launcher", Context.MODE_PRIVATE).getBoolean("party_swap", false)) {   // the row's seventh (#177)
+            boostRects = java.util.Arrays.copyOf(boostRects, 7);
+            boostRects[6] = new RectF();
+        }
         line.setStyle(Paint.Style.STROKE);
         line.setColor(0x80FFFFFF);
         fill.setStyle(Paint.Style.FILL);
@@ -778,7 +782,7 @@ final class TouchControls extends View {
             c.drawRoundRect(r, rr, rr, fill);
             c.drawRoundRect(r, rr, rr, line);
             c.drawText(BOOST_NAMES[i], r.centerX(), r.centerY() - unit * 0.04f, small);
-            c.drawText(v != null ? v : "OFF", r.centerX(), r.centerY() + unit * 0.24f, small);
+            c.drawText(v != null ? v : i == 6 ? "in battle" : "OFF", r.centerX(), r.centerY() + unit * 0.24f, small);
         }
     }
 
@@ -791,7 +795,8 @@ final class TouchControls extends View {
             case 2: return st.optInt("noenc") != 0 ? "ON" : null;
             case 3: return st.optInt("bplus") != 0 ? "ON" : null;
             case 4: return st.optInt("auto") != 0 ? "ON" : null;
-            default: return st.optInt("esc") != 0 ? "ON" : null;
+            case 5: return st.optInt("esc") != 0 ? "ON" : null;
+            default: return null;                           // Swap member: nothing to be on
         }
     }
 

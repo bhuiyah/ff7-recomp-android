@@ -2039,6 +2039,20 @@ public class LauncherActivity extends Activity {
         bench.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("bench_exp", on).apply());
         col.addView(bench);
         multiplierRow(col, "AP from battles (materia growth)", "ap");
+        CheckBox benchAp = new CheckBox(this);            // GitHub #177
+        benchAp.setText("AP for everyone\nMateria on characters who aren't in the party gain a battle's AP too. In the game only the party's do.");
+        benchAp.setTextColor(TEXT);
+        benchAp.setTextSize(16);
+        benchAp.setChecked(prefs.getBoolean("bench_ap", false));
+        benchAp.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("bench_ap", on).apply());
+        col.addView(benchAp);
+        CheckBox swap = new CheckBox(this);
+        swap.setText("Swap members in battle\nOn a member's turn, Swap member (Controls > Shortcuts, BOOST, or the second screen) brings in the next one from the PHS.");
+        swap.setTextColor(TEXT);
+        swap.setTextSize(16);
+        swap.setChecked(prefs.getBoolean("party_swap", false));
+        swap.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("party_swap", on).apply());
+        col.addView(swap);
         col.addView(space(16));
         col.addView(heading("Display"));
         RadioGroup ar = new RadioGroup(this);
@@ -4020,7 +4034,8 @@ public class LauncherActivity extends Activity {
                                   prefs.getInt("perf", 1) != 2, prefs.getBoolean("save_anywhere", false),
                                   prefs.getInt("gil", 1), prefs.getInt("exp", 1), prefs.getInt("ap", 1),
                                   prefs.getBoolean("autofire", false), prefs.getInt("rumble", 0),
-                                  prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true), prefs.getBoolean("bench_exp", false));
+                                  prefs.getBoolean("always_run", false), prefs.getBoolean("catch_up", true), prefs.getBoolean("bench_exp", false),
+                                  prefs.getBoolean("bench_ap", false), prefs.getBoolean("party_swap", false));
             install.writeCompanion("off");   // battle windows stay on the top screen
             runOnUiThread(() -> {
               sGameStarted = sCloseAfterGame;

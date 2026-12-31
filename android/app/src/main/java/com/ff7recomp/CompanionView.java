@@ -50,7 +50,7 @@ public class CompanionView extends View {
     /** The area map's geometry (src/ffnx_port/areamap.cpp), read when the snapshot's map.rev changes. */
     private static native String nativeMapGeometry();
 
-    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6, CMD_AUTO = 7, CMD_ESCAPE = 8, CMD_LEAVE = -1 /* handled here */;   // companion.cpp / boosters.cpp
+    static final int CMD_SPEED = 1, CMD_SAVE = 2, CMD_LOAD = 3, CMD_BATTLES = 4, CMD_BPLUS = 5, CMD_SLOW = 6, CMD_AUTO = 7, CMD_ESCAPE = 8, CMD_MEMBER = 9, CMD_LEAVE = -1 /* handled here */;   // companion.cpp / boosters.cpp
     private static final int PAD_Y = 0x8000;   // Triangle: the game's main menu
 
     // FF7's menu colours
@@ -1640,6 +1640,12 @@ public class CompanionView extends View {
         int[] cmds = { CMD_SPEED, CMD_SLOW, CMD_BATTLES, CMD_BPLUS, CMD_AUTO, CMD_ESCAPE };
         boolean[] on = { speed > 1, slow > 0, state.optInt("noenc") == 1, state.optInt("bplus") == 1, state.optInt("auto") == 1, state.optInt("esc") == 1 };
         String[] val = { speed > 1 ? state.optString("speedx", String.valueOf(speed)) + "×" : "OFF", slow > 0 ? slowText(slow) : "OFF", on[2] ? "ON" : "OFF", on[3] ? "ON" : "OFF", on[4] ? "ON" : "OFF", on[5] ? "ON" : "OFF" };
+        if (state.optInt("swap") == 1) {                        // Swap members in battle (#177)
+            names = java.util.Arrays.copyOf(names, 7); names[6] = "Swap member";
+            cmds = java.util.Arrays.copyOf(cmds, 7); cmds[6] = CMD_MEMBER;
+            on = java.util.Arrays.copyOf(on, 7);
+            val = java.util.Arrays.copyOf(val, 7); val[6] = "";
+        }
         float gap = 12 * u, bh = 74 * u;
         int cols = in.width() >= 4 * 250 * u + 3 * gap ? 4 : in.width() >= 2 * 250 * u + gap ? 2 : 1;   // narrow: one under another
         float bw = (in.width() - (cols - 1) * gap) / cols;

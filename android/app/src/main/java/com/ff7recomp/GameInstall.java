@@ -636,13 +636,16 @@ final class GameInstall {
 
     /** files/boosters.txt for src/ffnx_port/boosters.cpp: the game boosters a game starts with. */
     void writeBoosters(String speed, int speedSteps, boolean noEncounters, boolean battlePlus, boolean frameSkip, boolean saveAnywhere, int gil,
-                       int exp, int ap, boolean autofire, int rumble, boolean alwaysRun, boolean catchUp, boolean benchExp) throws IOException {
+                       int exp, int ap, boolean autofire, int rumble, boolean alwaysRun, boolean catchUp, boolean benchExp,
+                       boolean benchAp, boolean partySwap) throws IOException {
         String s = "speed=" + speed + "\nspeedsteps=" + speedSteps + "\nencounters=" + (noEncounters ? "off" : "on") + "\nbattle=" + (battlePlus ? "on" : "off")
                 + "\nframeskip=" + (frameSkip ? "on" : "off") + "\n"
                 + "saveanywhere=" + (saveAnywhere ? "on" : "off") + "\n"   // src/host/ff7_hext.cpp, at boot
                 + "gil=" + gil + "\n"                                       // gil from battles times this
                 + "exp=" + exp + "\n" + "ap=" + ap + "\n"               // EXP and AP too (src/ffnx_port/boosters.cpp)
                 + "benchexp=" + (benchExp ? "full" : "half") + "\n"      // those not in the party (#171)
+                + "benchap=" + (benchAp ? "on" : "off") + "\n"            // ... and AP for their materia (#177)
+                + "partyswap=" + (partySwap ? "on" : "off") + "\n"        // members changed in battle (party_swap.cpp, #177)
                 + "autofire=" + (autofire ? "on" : "off") + "\n"          // battles: confirm held repeats (#33)
                 + "rumble=" + rumble + "\n"                               // 0 off, 1 light, 2 strong (rumble.cpp)
                 + "alwaysrun=" + (alwaysRun ? "on" : "off") + "\n"       // field: moving runs, run button walks (#72)
