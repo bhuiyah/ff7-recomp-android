@@ -1135,12 +1135,17 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         else
             registerReceiver(testPad, padFilter, android.Manifest.permission.DUMP, null);
         startSteamSync();
+        if (getIntent().getBooleanExtra("steam_playtime", false)) {   // #178
+            SteamLink link = new SteamLink(this);
+            if (link.signedIn()) playTime = SteamPlayTime.start(link::openForPlayTime, () -> onScreen);
+        }
         startRaSync();
     }
 
     /** Steam achievements the game unlocks (files/steam/pending.txt, src/ffnx_port/steam_android.cpp)
      *  go to Steam while playing: checked every 20 s, sent when there are any (SteamLink.java). */
     private volatile boolean steamSyncRunning;
+    private SteamPlayTime playTime;
 
     /** RetroAchievements unlocks (#128): achievements/ra-pending.txt, sent as Casual every 15 s. */
     private volatile boolean raSyncRunning;
@@ -1481,6 +1486,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (companionHost != null) { companionHost.finish(); companionHost = null; }
         if (current == this) current = null;
         steamSyncRunning = false;
+        if (playTime != null) playTime.stop();
         raSyncRunning = false;
         displayWatching = false;
         ui.removeCallbacks(displaySample);

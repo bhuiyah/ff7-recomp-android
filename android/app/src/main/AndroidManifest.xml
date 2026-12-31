@@ -25,6 +25,11 @@
     <queries>
         <package android:name="com.twinlore.app" />
         <package android:name="app.nanostack.pixelguide" />
+        <!-- or any installed app the player picks (#179) -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
     </queries>
 
     <application

@@ -228,18 +228,22 @@ public class CompanionView extends View {
     private final List<RectF> toggleBoxes = new ArrayList<>();
     private final List<Integer> toggleCmds = new ArrayList<>();
 
-    // A game guide app (GuideApp: Game Twin or Pixel Guide): a book at the top right opens it
+    // A game guide app (GuideApp: Game Twin, Pixel Guide or the player's own choice, #179): a book at the top right opens it
     // here on the bottom screen; when none is installed the book offers to install one.
     private String guideSetting = "";              // Settings: "" = automatic (#168)
     private GuideApp guideApp = GuideApp.GAME_TWIN;
     void setGuideApp(String key) { guideSetting = key == null ? "" : key; refreshGuide(); }
     private android.content.Intent guide;          // null: not installed
+    private String guideName = "";
     private long guideCheckedAt;
 
     private void refreshGuide() {
         guideCheckedAt = android.os.SystemClock.uptimeMillis();
-        guideApp = GuideApp.pick(getContext(), guideSetting);
+        guide = GuideApp.ownIntent(getContext(), guideSetting);
+        if (guide != null) { guideName = GuideApp.name(getContext(), guideSetting); return; }
+        guideApp = GuideApp.pick(getContext(), guideSetting);     // its own app was removed: as Automatic
         guide = guideApp.launchIntent(getContext());
+        guideName = guideApp.label;
     }
     private final RectF bookBox = new RectF();
     private boolean bookPressed;
@@ -1870,7 +1874,7 @@ public class CompanionView extends View {
             getContext().startActivity(i, o.toBundle());
             GameActivity.guideOpened(getDisplay() != null ? getDisplay().getDisplayId() : -1);
         } catch (RuntimeException e) {
-            flash = guideApp.label + " could not open";
+            flash = guideName + " could not open";
             flashUntil = System.currentTimeMillis() + 2500;
             invalidate();
         }

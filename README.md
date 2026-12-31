@@ -91,7 +91,7 @@ and I would rather you know before you install it.
 - The book at the bottom screen's top right opens a guide app there, [Game Twin](https://github.com/alpha-minus/game-twin) (free) or [Pixel Guide](https://pixelguide.app),
   over the panels, while the controller keeps playing the game; closing it brings the panels back.
   It reopens where you left it (keep your FF7 guide open in it). Without either, the book
-  downloads Game Twin from its GitHub releases (Pixel Guide before Android 13; **Guide app** in the settings picks one) and Android asks you to confirm the install.
+  downloads Game Twin from its GitHub releases (Pixel Guide before Android 13; **Guide app** in the settings picks one, or any other app you have) and Android asks you to confirm the install.
 - Game boosters as in the console re-releases (speed, no random battles, battle enhancement), and **auto battle**: the party attacks
   by itself and uses its Limits; your own buttons always come first.
 - Steam achievements on your own Steam account (see [Steam achievements](#steam-achievements)),
@@ -250,6 +250,10 @@ the 2013 one, each with its own list). Unlocks show in game and as a notificatio
 at once when online, or the next time you are. While it talks to Steam, your Steam profile may
 briefly show you playing FINAL FANTASY VII.
 
+**Count my play time on Steam** (Achievements → Steam play time, off until you turn it on) tells Steam
+you are playing while the game is on the screen, so the time is added to FINAL FANTASY VII's hours.
+It stops when you play a game on another device with the same account.
+
 **Sync my saves with Steam Cloud** (Achievements → Steam Cloud saves, off until you turn it on)
 puts your save files (`save00.ff7`…`save09.ff7`) in FINAL FANTASY VII's Steam Cloud before and
 after you play, so you pick up where you left off on another device signed in to the same Steam
@@ -284,7 +288,7 @@ build) and `game/FFNx.log`.
   the ones that read save data, the current field, the music and the battle formation. Those reading other PlayStation memory
   show "not in this port yet".
 - Steam achievements: tested with "First Blood" on the current release; the others use FFNx's
-  triggers unchanged but have not each been played through here. Steam playtime is not synced.
+  triggers unchanged but have not each been played through here.
 - Steam Cloud saves with the PC game were tested with the current PC release (a save made on each
   side loaded on the other). Saves from the 2013 Edition can be brought in with Import saves.
 

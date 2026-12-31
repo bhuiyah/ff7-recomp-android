@@ -2,11 +2,18 @@ package com.ff7recomp;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Build;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
 
 /**
  * The guide apps the second screen's book can open (Settings > Second screen > Guide app).
  * Pixel Guide's free edition holds one game at a time since its 2.0; Game Twin is free (GitHub #168).
+ * The setting can also be the package of any other installed app: a browser, a PDF or comic reader (#179).
  */
 enum GuideApp {
     GAME_TWIN("gametwin", "Game Twin", "com.twinlore.app", "alpha-minus/game-twin", 33),
@@ -38,5 +45,36 @@ enum GuideApp {
         for (GuideApp a : values()) if (a.key.equals(setting)) return a;
         for (GuideApp a : values()) if (a.launchIntent(ctx) != null) return a;
         return Build.VERSION.SDK_INT >= GAME_TWIN.minSdk ? GAME_TWIN : PIXEL_GUIDE;
+    }
+
+    /** The setting is an app of the player's own choice (a package name), not one of ours. */
+    static boolean own(String setting) { return setting != null && setting.indexOf('.') > 0; }
+
+    /** What opens the player's own choice, or null: none chosen, or not installed (any more). */
+    static Intent ownIntent(Context ctx, String setting) {
+        if (!own(setting)) return null;
+        try { return ctx.getPackageManager().getLaunchIntentForPackage(setting); }
+        catch (RuntimeException e) { return null; }
+    }
+
+    /** An app's name, null when it is not installed. */
+    static String name(Context ctx, String pkg) {
+        PackageManager pm = ctx.getPackageManager();
+        try { return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
+        catch (PackageManager.NameNotFoundException e) { return null; }
+    }
+
+    /** Every app with an icon in the home screen, but this one: { name, package }, by name. */
+    static List<String[]> installed(Context ctx) {
+        TreeMap<String, String[]> byName = new TreeMap<>();
+        for (ResolveInfo r : ctx.getPackageManager().queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+            String pkg = r.activityInfo.packageName;
+            if (pkg.equals(ctx.getPackageName())) continue;
+            String n = name(ctx, pkg);
+            if (n == null) n = pkg;
+            byName.put(n.toLowerCase(java.util.Locale.ROOT) + "\n" + pkg, new String[] { n, pkg });
+        }
+        return new ArrayList<>(byName.values());
     }
 }

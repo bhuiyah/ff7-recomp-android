@@ -2291,25 +2291,31 @@ public class LauncherActivity extends Activity {
         // #168: which guide app the book opens (GuideApp)
         col.addView(text("Guide app", 16, TEXT));
         RadioGroup gag = new RadioGroup(this);
-        final String[] gaKeys = { "", GuideApp.GAME_TWIN.key, GuideApp.PIXEL_GUIDE.key };
-        final String[] gaNames = { "Automatic", GuideApp.GAME_TWIN.label, GuideApp.PIXEL_GUIDE.label };
-        final String[] gaNotes = { "the one you have installed; Game Twin when you have both or neither",
-                                   "free; Android 13 or newer",
-                                   "the free edition holds one game at a time" };
         String gaCur = prefs.getString("guide_app", "");
-        for (int k = 0; k < gaKeys.length; k++) {
+        java.util.List<String[]> gaOpts = new java.util.ArrayList<>();   // key, name, note
+        gaOpts.add(new String[] { "", "Automatic", "the one you have installed; Game Twin when you have both or neither" });
+        gaOpts.add(new String[] { GuideApp.GAME_TWIN.key, GuideApp.GAME_TWIN.label, "free; Android 13 or newer" });
+        gaOpts.add(new String[] { GuideApp.PIXEL_GUIDE.key, GuideApp.PIXEL_GUIDE.label, "the free edition holds one game at a time" });
+        if (GuideApp.own(gaCur)) {   // #179: any installed app
+            String n = GuideApp.name(this, gaCur);
+            gaOpts.add(new String[] { gaCur, n != null ? n : gaCur, n != null ? "your own choice" : "not installed any more: works as Automatic" });
+        }
+        gaOpts.add(new String[] { null, "Another app…", "pick any app you have: a browser, a PDF or comic reader" });
+        for (int k = 0; k < gaOpts.size(); k++) {
+            final String choice = gaOpts.get(k)[0], name = gaOpts.get(k)[1];
             RadioButton rb = new RadioButton(this);
             rb.setId(View.generateViewId());
-            android.text.SpannableString label = new android.text.SpannableString(gaNames[k] + "   " + gaNotes[k]);
-            label.setSpan(new android.text.style.ForegroundColorSpan(DIM), gaNames[k].length(), label.length(), 0);
-            label.setSpan(new android.text.style.RelativeSizeSpan(0.85f), gaNames[k].length(), label.length(), 0);
+            android.text.SpannableString label = new android.text.SpannableString(name + "   " + gaOpts.get(k)[2]);
+            label.setSpan(new android.text.style.ForegroundColorSpan(DIM), name.length(), label.length(), 0);
+            label.setSpan(new android.text.style.RelativeSizeSpan(0.85f), name.length(), label.length(), 0);
             rb.setText(label);
             rb.setTextColor(TEXT);
             rb.setTextSize(16);
-            final String choice = gaKeys[k];
-            rb.setOnClickListener(v -> prefs.edit().putString("guide_app", choice).apply());
+            rb.setOnClickListener(v -> {
+                if (choice == null) pickGuideApp(); else prefs.edit().putString("guide_app", choice).apply();
+            });
             gag.addView(rb);
-            if (gaKeys[k].equals(gaCur)) rb.setChecked(true);
+            if (gaCur.equals(choice)) rb.setChecked(true);
         }
         col.addView(gag);
         CheckBox missBox = new CheckBox(this);   // 2.0, FF9Recomp parity
@@ -3268,6 +3274,27 @@ public class LauncherActivity extends Activity {
         return steam;
     }
 
+    /** Settings > Second screen > Guide app > Another app (#179): any installed app. */
+    private void pickGuideApp() {
+        java.util.List<String[]> apps = GuideApp.installed(this);
+        String[] names = new String[apps.size()];
+        String cur = prefs.getString("guide_app", "");
+        int at = -1;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = apps.get(i)[0];
+            if (apps.get(i)[1].equals(cur)) at = i;
+        }
+        AlertDialog d = ff(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("The book opens")
+                .setSingleChoiceItems(names, at, (x, w) -> {
+                    prefs.edit().putString("guide_app", apps.get(w)[1]).apply();
+                    x.dismiss();
+                })
+                .setNegativeButton("Cancel", null)
+                .show());
+        d.setOnDismissListener(x -> refresh());   // cancelled too: the mark goes back to the setting
+    }
+
     private void steamSection(LinearLayout col) {
         SteamLink s = steam();
         if (!s.signedIn()) {
@@ -3299,6 +3326,16 @@ public class LauncherActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .show())));
         col.addView(r);
+
+        col.addView(space(16));
+        col.addView(heading("Steam play time"));
+        CheckBox pt = new CheckBox(this);   // #178
+        pt.setText("Count my play time on Steam" + "\n" + "While you play here, Steam sees your account playing FINAL FANTASY VII: "
+                + "the time is added to the game's hours and friends can see you in it. It needs to be online, and it stops when "
+                + "you play a game on another device with this account.");
+        pt.setChecked(prefs.getBoolean("steam_playtime", false));
+        pt.setOnCheckedChangeListener((b, on) -> prefs.edit().putBoolean("steam_playtime", on).apply());
+        col.addView(pt);
 
         col.addView(space(16));
         col.addView(heading("Steam Cloud saves"));
@@ -4069,6 +4106,7 @@ public class LauncherActivity extends Activity {
                     .putExtra("panel_dim", prefs.getBoolean("panel_dim", true))   // #141
                     .putExtra("guide_button", prefs.getBoolean("guide_button", true))
                     .putExtra("guide_app", prefs.getString("guide_app", ""))   // #168
+                    .putExtra("steam_playtime", prefs.getBoolean("steam_playtime", false))   // #178
                     .putExtra("hp_over_game", prefs.getBoolean("hp_over_game", false))
                     .putExtra("battle_menu", prefs.getBoolean("battle_menu", true))
                     .putExtra("battle_menu_hide", prefs.getBoolean("battle_menu_hide", true))

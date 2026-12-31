@@ -42,7 +42,9 @@ import in.dragonbra.javasteam.steam.authentication.QrAuthSession;
 import in.dragonbra.javasteam.steam.authentication.SteamAuthentication;
 import in.dragonbra.javasteam.steam.handlers.steamuser.LogOnDetails;
 import in.dragonbra.javasteam.steam.handlers.steamuser.SteamUser;
+import in.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOffCallback;
 import in.dragonbra.javasteam.steam.handlers.steamuser.callback.LoggedOnCallback;
+import in.dragonbra.javasteam.steam.handlers.steamuser.callback.PlayingSessionStateCallback;
 import in.dragonbra.javasteam.steam.handlers.steamuserstats.Stats;
 import in.dragonbra.javasteam.steam.handlers.steamuserstats.SteamUserStats;
 import in.dragonbra.javasteam.steam.handlers.steamuserstats.callback.UserStatsCallback;
@@ -74,6 +76,7 @@ final class SteamLink {
     static final int APP_RERELEASE = 3837340, APP_2013 = 39140;
     private static final String TAG = "FF7Steam";
     private static final int LOGIN_ID = 0x0F7F;          // our own session id: other Steam clients stay signed in
+    private static final int PLAYTIME_ID = 0x0F80;       // the play time's own: the same id would end the other session
     private static final Object LOCK = new Object();
 
     interface QrListener {
@@ -161,6 +164,9 @@ final class SteamLink {
         volatile CompletableFuture<LoggedOnCallback> loggedOn = new CompletableFuture<>();
         volatile boolean running = true;
         volatile long lastDown;                          // when a connection was last reported closed
+        volatile EResult loggedOff;                      // Steam ended the session, and why
+        volatile boolean playingBlocked;                 // the account plays a game on another device
+        int loginId = LOGIN_ID;
         boolean playingSent;
         int app;                                         // the FF7 this account owns
         int cell;                                        // Steam's content region for this connection
@@ -176,6 +182,15 @@ final class SteamLink {
                 loggedOn.completeExceptionally(e);
             });
             mgr.subscribe(LoggedOnCallback.class, cb -> loggedOn.complete(cb));
+            mgr.subscribe(LoggedOffCallback.class, cb -> loggedOff = cb.getResult());
+            // Not PlayingSessionStateCallback by subscription: 9600 has two names in JavaSteam 1.8's EMsg and
+            // it looks for the other one, so that callback never comes.
+            client.addHandler(new in.dragonbra.javasteam.steam.handlers.ClientMsgHandler() {
+                @Override public void handleMsg(in.dragonbra.javasteam.base.IPacketMsg m) {
+                    if (m.getMsgType().code() == EMsg.ClientPlayingSessionState.code())
+                        playingBlocked = new PlayingSessionStateCallback(m).isPlayingBlocked();
+                }
+            });
             Thread pump = new Thread(() -> { while (running) mgr.runWaitCallbacks(250L); }, "steam-callbacks");
             pump.setDaemon(true);
             pump.start();
@@ -269,7 +284,7 @@ final class SteamLink {
             LogOnDetails d = new LogOnDetails();
             d.setUsername(account);
             d.setAccessToken(refreshToken);
-            d.setLoginID(LOGIN_ID);
+            d.setLoginID(loginId);
             d.setShouldRememberPassword(true);
             user.logOn(d);
             LoggedOnCallback cb = loggedOn.get(30, TimeUnit.SECONDS);
@@ -543,9 +558,15 @@ final class SteamLink {
 
     /** A signed-in connection for SteamFiles (game download, cloud saves); the caller closes it.
      *  Throws TokenRejected (and forgets the sign-in) when Steam wants a new sign-in. */
-    Session open() throws Exception {
+    Session open() throws Exception { return open(LOGIN_ID); }
+
+    /** The same for SteamPlayTime, which stays connected while sync() comes and goes. */
+    Session openForPlayTime() throws Exception { return open(PLAYTIME_ID); }
+
+    private Session open(int loginId) throws Exception {
         if (!signedIn()) throw new IOException("not signed in to Steam");
         Session s = Session.connect();
+        s.loginId = loginId;
         try {
             try {
                 s.logOn(account(), prefs.getString("token", ""));
@@ -587,7 +608,7 @@ final class SteamLink {
         return app;
     }
 
-    private static void playing(Session s, boolean on) {
+    static void playing(Session s, boolean on) {
         ClientMsgProtobuf<SteammessagesClientserver.CMsgClientGamesPlayed.Builder> m =
                 new ClientMsgProtobuf<>(SteammessagesClientserver.CMsgClientGamesPlayed.class, EMsg.ClientGamesPlayedWithDataBlob);
         if (on) m.getBody().addGamesPlayed(SteammessagesClientserver.CMsgClientGamesPlayed.GamePlayed.newBuilder().setGameId(s.app));

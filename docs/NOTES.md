@@ -1806,3 +1806,13 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Tested (Thor, 60 FPS): D-pad, touch, Back, Cancel, refusal, knocked-out members grey, a change asked for during an attack, Cait Sith, the party back after a win; DS view, panels, one screen.
   Both menu mods: main menu, Item, Magic, Materia, Equip, Status, Limit, Config, a battle; Caledor alone and with SYW Unified Menus: letters fine. The old crash itself was not reproduced here.
   Not tested: shops and the naming screen with both mods, ESUI's mini avatars.
+
+## 2.0.87: the book opens any app (#179); Steam play time (#178)
+- guide_app can be a package name (GuideApp.own: it has a dot). The picker lists every app with a launcher icon (manifest <queries>). An app that is gone counts as Automatic.
+  "Another app…" is an entry of its own that is never checked: the settings' choice window ignores a tap on the checked one.
+- Achievements > "Count my play time on Steam" (steam_playtime, off): SteamPlayTime.java keeps a second Steam session with its own login id (the same id would end sync()'s session)
+  and sends ClientGamesPlayed while the game is on the screen. Off the screen for a minute: disconnected. Lost: again after 30 s, doubling to 10 min.
+- It never pushes another device aside: it waits while the account plays there (ClientPlayingSessionState), and stops for good when Steam ends it with LoggedInElsewhere.
+  JavaSteam 1.8 never posts PlayingSessionStateCallback: 9600 has two names in EMsg and from() gives the other one. SteamLink.Session reads the message by its number.
+- Tested: the picker, Chrome on the Thor's second screen with the game keeping the pad, the back arrow, an app that isn't installed (Game Twin opened). Play time only against a local
+  stand-in for Steam (screen off and on, another device, connection lost, session ended), not on a real account: whether Steam adds the hours is for the reporter to confirm.
