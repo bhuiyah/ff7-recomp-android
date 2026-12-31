@@ -1775,3 +1775,11 @@ From FF8 0.4.0 and 0.4.3's findings, checked on FF7:
 - Open, found while checking FF8's #43 against our manifests: FFNx's Ramuh camera patch (animations.cpp, run_ramuh_camera_597206 + 0x44, value 0x000B9585, 30/60/120 FPS
   battles) rewrites the opcode byte and offset of the jne at 0x597249 (0x597DDF -> 0x597DE4). manifest_patches takes it for a live operand, so the lift keeps the old
   jump. FF8's fix can't be copied as it is: 0x747C94 is no operand of the original code but is one of the patched code (mov [addr], eax) and must stay live.
+
+## 2.0.84: a crash back in the field after a battle (#176)
+- Report: SIGSEGV at 0x3F800000 (1.0f) right after "Field Start", from the game's draw call (0x660D6E) through common_field_78. The device build has no symbols for FFNx;
+  pc and lr (0xB4 apart) fit one place in the kit's objects that this call chain reaches: draw_field_facial_primitive + 0xF4, animation->animations[0] in prepare_facial_lighting.
+- Coming back to the same field, the game reloads its models, but the facial cache kept facial_polygon, facial_primitives, facial_set and facial_animation of the freed
+  ones: only a change of field id clears it, and ff7_field_reset_blink_frames dropped just the lighting. A new head on an old one's address, drawn before its own model
+  blinked, matched the dead entry. They are now forgotten at field enter; ff7_internal_blink_eye fills them again when the model blinks. Upstream FFNx has the same code.
+- Depends on what the heap reuses, so it was not replayed. Thor, 14 mods, 60 FPS: two battles and back to the same field each time, no fault.
