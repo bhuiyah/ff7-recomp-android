@@ -970,6 +970,7 @@ public class LauncherActivity extends Activity {
             ConflictChecker.Report r = ConflictChecker.report(j, catalog);
             ConflictChecker.optionNeeds(r, library, catalog);
             ConflictChecker.interfaceOrder(r, library);
+            ConflictChecker.menuPatches(r, library);
             runOnUiThread(() -> {
                 int before = conflictReport == null ? -1 : conflictReport.overlaps + conflictReport.problems;
                 conflictReport = r;
